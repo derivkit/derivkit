@@ -728,17 +728,21 @@ def test_dali_emcee_nongaussian_mean_against_grid():
 
 
 @pytest.mark.parametrize("method", ["importance", "emcee"])
-@pytest.mark.parametrize("forecast_order", [2, 3, None])
+@pytest.mark.parametrize("forecast_order", [2, 3, 4, None])
 def test_dali_sampling_validates_once(monkeypatch, method, forecast_order):
     """Tests that DALI sampling validates once and preserves posterior values."""
     theta0, dali = _toy_dali_dict(2)
     dali[2][1][0, 0, 0, 0] = 0.1
     dali[3][2][1, 1, 1, 1, 1, 1] = 0.2
 
+    dali[4] = tuple(np.zeros((2,) * rank) for rank in range(5, 9))
+    dali[4][3][(0,) * 8] = 0.1
+
     bias = {
         1: np.array([0.1, -0.2]),
         2: 0.05 * np.eye(2),
         3: np.full((2, 2, 2), 0.01),
+        4: np.full((2, 2, 2, 2), 0.001),
     }
 
     def logprior(theta):

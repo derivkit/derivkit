@@ -574,3 +574,39 @@ def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
         np.testing.assert_allclose(
             actual, expected, rtol=1e-10, atol=1e-12
         )
+
+
+@pytest.mark.parametrize(
+    "evaluator",
+    [build_delta_chi2_dali, build_logposterior_dali],
+)
+def test_dali_automatic_order_rejects_invalid_keys(evaluator):
+    """Tests that automatic order selection rejects malformed dictionary keys."""
+    theta0 = np.zeros(2)
+    dali = _toy_dali_doublet(2)
+    dali["invalid"] = ()
+
+    with pytest.raises(TypeError, match="dict keys must be int"):
+        evaluator(theta0, theta0, dali, forecast_order=None)
+
+
+@pytest.mark.parametrize(
+    "kwargs,match",
+    [
+        ({"forecast_order": 1}, "requires forecast_order >= 2"),
+        ({"bias": {}}, "bias must contain tensor order 1"),
+    ],
+)
+def test_dali_invalid_configuration_precedes_prior_rejection(kwargs, match):
+    """Tests that invalid DALI configurations raise before prior rejection."""
+    theta0 = np.zeros(2)
+    dali = _toy_dali_doublet(2)
+
+    with pytest.raises(ValueError, match=match):
+        build_logposterior_dali(
+            theta0,
+            theta0,
+            dali,
+            logprior=lambda theta: -np.inf,
+            **kwargs,
+        )

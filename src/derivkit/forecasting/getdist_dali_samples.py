@@ -177,7 +177,7 @@ def dali_to_getdist_importance(
         raise TypeError(
             "dali must be the dict form returned by build_dali.")
 
-    chosen = max(dali, default=0) if forecast_order is None else forecast_order
+    chosen = len(dali) if forecast_order is None else forecast_order
 
     validate_dali_shape(
         fiducial,
@@ -360,7 +360,7 @@ def dali_to_getdist_emcee(
         raise TypeError(
             "dali must be the dict form returned by build_dali.")
 
-    chosen = max(dali, default=0) if forecast_order is None else forecast_order
+    chosen = len(dali) if forecast_order is None else forecast_order
 
     validate_dali_shape(
         fiducial,

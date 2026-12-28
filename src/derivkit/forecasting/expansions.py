@@ -448,7 +448,7 @@ def build_delta_chi2_dali(
             "(needs dali[1]=(F,) plus higher-order tensors)."
         )
 
-    chosen = max(dali, default=0) if forecast_order is None else forecast_order
+    chosen = len(dali) if forecast_order is None else forecast_order
 
     validate_dali_shape(theta0, dali, forecast_order=chosen)
 
@@ -552,7 +552,7 @@ def build_logposterior_dali(
             "build_logposterior_dali expects the dict form from get_forecast_tensors."
         )
 
-    chosen = max(dali, default=0) if forecast_order is None else forecast_order
+    chosen = len(dali) if forecast_order is None else forecast_order
 
     validate_dali_shape(
         theta0,
