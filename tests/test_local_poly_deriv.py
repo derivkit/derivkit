@@ -311,3 +311,25 @@ def test_default_config_allows_trimmed_fit():
     assert diag["n_all"] == 8
     assert diag["ok"]
     assert diag["fit_type"] == "trimmed"
+
+
+@pytest.mark.parametrize("x0", [1e-5, 1e-3, 0.1, 1.0, 100.0])
+@pytest.mark.parametrize("order", [1, 2, 3])
+@pytest.mark.parametrize("min_samples", [6, 9])
+def test_polynomial_derivatives_across_parameter_scales(
+    x0, order, min_samples,
+):
+    """Tests that polynomial derivatives remain accurate across parameter scales."""
+    config = LocalPolyConfig(min_samples=min_samples)
+
+    lp = LocalPolynomialDerivative(
+        lambda x: (x / x0)**3,
+        x0,
+        config=config,
+    )
+
+    expected = (3.0, 6.0, 6.0)[order - 1] / x0**order
+
+    deriv = lp.differentiate(order=order, degree=3)
+
+    np.testing.assert_allclose(deriv, expected, rtol=1e-8)

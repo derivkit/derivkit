@@ -105,7 +105,10 @@ def trimmed_polyfit(
         y_use = ys[idx]
 
         mat = design_matrix(x0, config, x_use, degree)
-        coeffs, *_ = np.linalg.lstsq(mat, y_use, rcond=None)
+        scale = np.max(np.abs(mat), axis=0)
+        scale = np.where(scale > 0, scale, 1.0)
+        coeffs, *_ = np.linalg.lstsq(mat / scale, y_use, rcond=None)
+        coeffs /= scale[:, None]
 
         y_fit = mat @ coeffs
         denom = np.maximum(np.abs(y_use), config.tol_abs)
@@ -186,7 +189,12 @@ def centered_polyfit_least_squares(
     t = xs - x0
     vander = np.vander(t, N=degree + 1, increasing=True)  # (n_samples, degree+1)
 
-    coeffs, *_ = np.linalg.lstsq(vander, ys, rcond=None)
+    scale = np.max(np.abs(vander), axis=0)
+    scale = np.where(scale > 0, scale, 1.0)
+    scaled_vander = vander / scale
+
+    coeffs, *_ = np.linalg.lstsq(scaled_vander, ys, rcond=None)
+    coeffs /= scale[:, None]
     used_mask = np.ones(xs.shape[0], dtype=bool)
 
     y_fit = vander @ coeffs
@@ -197,10 +205,11 @@ def centered_polyfit_least_squares(
 
     sigma2 = np.sum(residuals ** 2, axis=0) / dof  # shape (n_comp,)
 
-    r = np.linalg.qr(vander, mode="r")
+    r = np.linalg.qr(scaled_vander, mode="r")
     r_inv = np.linalg.solve(r, np.eye(r.shape[0]))
     diag_xtx_inv = np.sum(r_inv**2, axis=1)[:, None]
 
     coeff_std = np.sqrt(diag_xtx_inv * sigma2[None, :])
+    coeff_std /= scale[:, None]
 
     return coeffs, used_mask, coeff_std
