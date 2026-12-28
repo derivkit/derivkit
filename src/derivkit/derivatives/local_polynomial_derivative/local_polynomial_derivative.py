@@ -145,7 +145,15 @@ class LocalPolynomialDerivative:
                 coeffs_ls = coeffs_ls[:, None]
 
             # Derivative from trimmed fit
-            deriv_trim = math.factorial(order) * coeffs_trim[order]
+            if self.config.center:
+                deriv_trim = math.factorial(order) * coeffs_trim[order]
+            else:
+                deriv_trim = np.polynomial.polynomial.polyval(
+                    self.x0,
+                    np.polynomial.polynomial.polyder(
+                        coeffs_trim, m=order,
+                    ),
+                )
             # Derivative from LS fit
             deriv_ls = math.factorial(order) * coeffs_ls[order]
 
@@ -169,7 +177,10 @@ class LocalPolynomialDerivative:
         n_comp = coeffs.shape[1]
         factorial = math.factorial(order)
         a_k = coeffs[order]
-        deriv = factorial * a_k
+        if fit_type == "trimmed" and not self.config.center:
+            deriv = deriv_trim
+        else:
+            deriv = factorial * a_k
         deriv_out = float(deriv[0]) if n_comp == 1 else deriv
 
         # Make error output shape match the derivative shape

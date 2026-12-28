@@ -243,3 +243,29 @@ def test_return_error_with_diagnostics_triplet():
     assert isinstance(diag, dict)
     assert "fit_type" in diag
     assert "n_workers" in diag
+
+
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_uncentered_polynomial_derivatives(order):
+    """Tests that uncentered derivatives are evaluated at the expansion point."""
+    x0 = 0.7
+    coeffs = [2.0, 3.0, 4.0, 5.0]
+
+    config = LocalPolyConfig(
+        center=False,
+        min_samples=6,
+    )
+
+    f = partial(poly_function, coeffs=coeffs, degree=3)
+    lp = LocalPolynomialDerivative(f, x0, config=config)
+
+    deriv, diag = lp.differentiate(
+        order=order,
+        degree=3,
+        diagnostics=True,
+    )
+
+    expected = eval_poly_derivative(order, x0, coeffs, 3)
+
+    np.testing.assert_allclose(deriv, expected, rtol=1e-8)
+    assert diag["fit_type"] == "trimmed"
