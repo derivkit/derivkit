@@ -118,6 +118,12 @@ def trimmed_polyfit(
             last_ok = True
             break
 
+        if n_trim == config.max_trim:
+            last_coeffs = coeffs
+            last_keep = keep.copy()
+            last_ok = False
+            break
+
         bad_idx_all = idx[bad_rows]
         leftmost, rightmost = idx[0], idx[-1]
         trimmed = False

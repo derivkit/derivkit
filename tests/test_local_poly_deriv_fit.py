@@ -263,3 +263,25 @@ def test_centered_polyfit_least_squares_std_responds_to_noise():
     assert np.all(std_noisy >= std_clean)
     # And at least one coefficient should have noticeably non-zero std
     assert np.any(std_noisy > 1e-4)
+
+
+def test_trimmed_polyfit_zero_max_trim():
+    """Tests that zero trimming iterations preserve all samples."""
+    xs = np.linspace(-1.0, 1.0, 9)
+    ys = (1.0 + xs**2)[:, None]
+    ys[0, 0] += 10.0
+    ys[-1, 0] -= 10.0
+
+    cfg = DummyConfig(max_trim=0)
+
+    coeffs, used, ok = trimmed_polyfit(
+        0.0, cfg, xs, ys, degree=2,
+    )
+
+    expected, _, _ = centered_polyfit_least_squares(
+        0.0, xs, ys, degree=2,
+    )
+
+    assert used.all()
+    assert not ok
+    assert_allclose(coeffs, expected)
