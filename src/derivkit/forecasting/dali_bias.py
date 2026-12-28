@@ -146,6 +146,7 @@ def build_dali_bias_tensor(
         bias[order] = np.einsum(
             "i...,ij,j->...",
             derivative, inv_cov, delta_nu_arr,
+            optimize=True,
         ).astype(np.float64, copy=False)
 
     return bias
@@ -480,11 +481,13 @@ def _mean_map_offset(
     fourth_moment = gaussian_fourth_moment(covariance)
 
     cubic_offset = 3.0 * np.einsum(
-        "ijk,ia,jk->a", q3, covariance, covariance
+        "ijk,ia,jk->a", q3, covariance, covariance,
+        optimize=True,
     )
 
     quintic_offset = 5.0 * np.einsum(
-        "ijklm,ia,jklm->a", q5, covariance, fourth_moment
+        "ijklm,ia,jklm->a", q5, covariance, fourth_moment,
+        optimize=True,
     )
 
     return cubic_offset + quintic_offset

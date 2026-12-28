@@ -225,7 +225,10 @@ def fisher_to_getdist_samples(
         raise RuntimeError("All samples rejected by hard bounds (no samples left).")
 
     delta = samples - theta0[None, :]
-    theta_quad = np.einsum("ni,ij,nj->n", delta, fisher, delta).astype(float, copy=False)
+    theta_quad = np.einsum(
+        "ni,ij,nj->n", delta, fisher, delta,
+        optimize=True,
+    ).astype(float, copy=False)
 
     loglikes: NDArray[np.floating] | None = None
     if store_loglikes:
