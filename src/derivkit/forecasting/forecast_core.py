@@ -190,10 +190,11 @@ def get_forecast_tensors(
         tensors_at_order: list[NDArray[np.float64]] = []
         for order2 in contractions[order1]:
             dali_tensor = np.einsum(
-                    contractions[order1][order2],
-                    derivatives[order1],
-                    invcov,
-                    derivatives[order2],
+                contractions[order1][order2],
+                derivatives[order1],
+                invcov,
+                derivatives[order2],
+                optimize=True,
             ).astype(np.float64, copy=False)
             if symmetrize_dali:
                 dali_tensor = symmetrize_tensor(dali_tensor)
