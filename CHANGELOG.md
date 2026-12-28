@@ -1,13 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-* Optimized tensor contractions in derivative-based forecasts.
-* Avoided unnecessary coefficient uncertainty calculations in local polynomial derivatives.
-* Reused successful centered polynomial fits when no samples were removed.
-
 ## v1.5.1
 
 Released on 2026-11-16.
