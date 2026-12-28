@@ -355,3 +355,30 @@ def test_derivative_independent_of_return_error(min_samples, order):
     np.testing.assert_array_equal(deriv, deriv_with_error)
     assert diag == diag_with_error
     assert np.all(np.isfinite(error))
+
+
+def test_reuses_successful_untrimmed_fit(monkeypatch):
+    """Tests that a successful centered fit is not repeated."""
+    config = LocalPolyConfig(min_samples=7)
+    lp = LocalPolynomialDerivative(np.exp, 0.5, config=config)
+
+    def unexpected_fit(*args, **kwargs):
+        pytest.fail("Redundant least-squares fit.")
+
+    monkeypatch.setattr(
+        "derivkit.derivatives.local_polynomial_derivative."
+        "local_polynomial_derivative.centered_polyfit_least_squares",
+        unexpected_fit,
+    )
+
+    deriv, error, diag = lp.differentiate(
+        order=1,
+        return_error=True,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, np.exp(0.5), rtol=1e-6)
+    assert error == 0.0
+    assert diag["ok"]
+    assert diag["fit_type"] == "trimmed"
+    assert diag["n_used"] == diag["n_all"]

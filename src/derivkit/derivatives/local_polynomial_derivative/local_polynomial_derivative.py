@@ -115,11 +115,16 @@ class LocalPolynomialDerivative:
             self.x0, self.config, xs, ys, degree
         )
 
-        # Always compute LS fit as a backup / cross-check
-        coeffs_ls, used_mask_ls, coeff_std_ls = centered_polyfit_least_squares(
-            self.x0, xs, ys, degree,
-            compute_std=return_error and not ok,
-        )
+        # Reuse the fit when trimming did not change the centered system.
+        if ok and self.config.center and used_mask_trim.all():
+            coeffs_ls = coeffs_trim
+            used_mask_ls = used_mask_trim
+            coeff_std_ls = None
+        else:
+            coeffs_ls, used_mask_ls, coeff_std_ls = centered_polyfit_least_squares(
+                self.x0, xs, ys, degree,
+                compute_std=return_error and not ok,
+            )
 
         # Decide which coefficients to trust
         if not ok:
