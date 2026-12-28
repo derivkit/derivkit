@@ -7,6 +7,7 @@ import numpy as np
 from derivkit.derivatives.local_polynomial_derivative.local_poly_config import (
     LocalPolyConfig,
 )
+from derivkit.utils.validate import ensure_finite
 
 __all__ = [
     "design_matrix",
@@ -88,7 +89,14 @@ def trimmed_polyfit(
             the residual tolerances defined in ``config``. ``False`` means the
             loop stopped due to hitting trimming limits or minimum-sample
             constraints.
+
+    Raises:
+        FloatingPointError: If inputs or the design matrix are non-finite.
     """
+    ensure_finite(x0, msg="x0 must be finite.")
+    ensure_finite(xs, msg="Sample points must be finite.")
+    ensure_finite(ys, msg="Sample values must be finite.")
+
     n_samples, n_comp = ys.shape
     keep = np.ones(n_samples, dtype=bool)
     n_trim = 0
@@ -105,6 +113,10 @@ def trimmed_polyfit(
         y_use = ys[idx]
 
         mat = design_matrix(x0, config, x_use, degree)
+        ensure_finite(mat, msg="Design matrix must be finite.")
+
+        # Normalize columns to prevent numerical rank loss
+        # when polynomial terms have very different magnitudes.
         scale = np.max(np.abs(mat), axis=0)
         scale = np.where(scale > 0, scale, 1.0)
         coeffs, *_ = np.linalg.lstsq(mat / scale, y_use, rcond=None)
@@ -179,6 +191,9 @@ def centered_polyfit_least_squares(
               :math:`sum_k a_k (x - x0)^k`.
             - A boolean mask of length ``n_samples`` (all ``True`` here).
             - An array of shape ``(degree+1, n)``.
+
+    Raises:
+        FloatingPointError: If inputs or the design matrix are non-finite.
     """
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys)
@@ -186,9 +201,17 @@ def centered_polyfit_least_squares(
     if ys.ndim == 1:
         ys = ys[:, None]
 
+    ensure_finite(x0, msg="x0 must be finite.")
+    ensure_finite(xs, msg="Sample points must be finite.")
+    ensure_finite(ys, msg="Sample values must be finite.")
+
     t = xs - x0
     vander = np.vander(t, N=degree + 1, increasing=True)  # (n_samples, degree+1)
 
+    ensure_finite(vander, msg="Design matrix must be finite.")
+
+    # Normalize columns to prevent numerical rank loss
+    # when polynomial terms have very different magnitudes.
     scale = np.max(np.abs(vander), axis=0)
     scale = np.where(scale > 0, scale, 1.0)
     scaled_vander = vander / scale

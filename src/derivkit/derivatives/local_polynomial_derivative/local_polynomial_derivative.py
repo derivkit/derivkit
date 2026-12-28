@@ -194,6 +194,8 @@ class LocalPolynomialDerivative:
         if diagnostics:
             config = self.config
             if fit_type == "least_squares" and not config.center:
+                # The LS fallback uses a centered basis. Preserve the
+                # original configuration for subsequent fits.
                 config = copy(config)
                 config.center = True
 

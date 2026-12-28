@@ -232,7 +232,7 @@ def test_hessian_raises_on_nonfinite_component_result():
 
     with pytest.raises(
         FloatingPointError,
-        match="Non-finite values encountered in Hessian",
+        match="Non-finite values encountered in Hessian|Sample values must be finite",
     ):
         build_hessian(
             function=f_nonfinite_hessian,
