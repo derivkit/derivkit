@@ -285,3 +285,30 @@ def test_trimmed_polyfit_zero_max_trim():
     assert used.all()
     assert not ok
     assert_allclose(coeffs, expected)
+
+
+def test_least_squares_std_matches_svd():
+    """Tests that coefficient uncertainties agree with an SVD reference."""
+    xs = np.linspace(-0.01, 0.01, 12)
+    ys = 1.0 + xs + 0.001 * np.sin(1000.0 * xs)
+    degree = 5
+
+    coeffs, _, std = centered_polyfit_least_squares(
+        0.0, xs, ys, degree,
+    )
+
+    mat = np.vander(xs, N=degree + 1, increasing=True)
+    _, singular_values, vt = np.linalg.svd(
+        mat, full_matrices=False,
+    )
+
+    residuals = mat @ coeffs[:, 0] - ys
+    sigma2 = np.sum(residuals**2) / (xs.size - degree - 1)
+
+    expected = np.sqrt(
+        sigma2 * np.sum(
+            (vt.T / singular_values)**2, axis=1,
+        )
+    )
+
+    assert_allclose(std[:, 0], expected, rtol=1e-8)

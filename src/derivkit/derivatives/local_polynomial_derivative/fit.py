@@ -197,8 +197,9 @@ def centered_polyfit_least_squares(
 
     sigma2 = np.sum(residuals ** 2, axis=0) / dof  # shape (n_comp,)
 
-    xtx_inv = np.linalg.inv(vander.T @ vander)  # (p, p)
-    diag_xtx_inv = np.diag(xtx_inv)[:, None]  # (p, 1)
+    r = np.linalg.qr(vander, mode="r")
+    r_inv = np.linalg.solve(r, np.eye(r.shape[0]))
+    diag_xtx_inv = np.sum(r_inv**2, axis=1)[:, None]
 
     coeff_std = np.sqrt(diag_xtx_inv * sigma2[None, :])
 
