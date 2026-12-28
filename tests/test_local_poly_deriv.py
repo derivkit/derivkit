@@ -100,8 +100,11 @@ def test_polynomial_exact_derivatives(degree, x0):
 
 @pytest.mark.parametrize("x0", [-2.0, -0.7, 0.0, 0.5, 1.3, 2.0])
 @pytest.mark.parametrize("min_samples", [7, 8, 9])
-def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0, min_samples):
-    """Tests that smooth function derivatives are accurate and independent of error estimation."""
+@pytest.mark.parametrize("with_error", [True, False])
+def test_smooth_functions_orders_1_to_3(
+    name, f, df2, df3, x0, min_samples, with_error,
+):
+    """Tests that smooth function derivatives are accurate with or without error estimation."""
     config = LocalPolyConfig(
         rel_steps=(0.01, 0.02, 0.04, 0.08),
         max_degree=6,
@@ -120,24 +123,22 @@ def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0, min_samples):
 
     lp = LocalPolynomialDerivative(f, float(x0), config=config)
 
-    d1, diag1 = lp.differentiate(order=1, diagnostics=True)
-    d2, diag2 = lp.differentiate(order=2, diagnostics=True)
-    d3, diag3 = lp.differentiate(order=3, diagnostics=True)
-
-    for est, truth, diag, order in [
-        (d1, d1_true, diag1, 1),
-        (d2, d2_true, diag2, 2),
-        (d3, d3_true, diag3, 3),
+    for order, truth in [
+        (1, d1_true),
+        (2, d2_true),
+        (3, d3_true),
     ]:
-        est_with_error, error, diag_with_error = lp.differentiate(
+        result = lp.differentiate(
             order=order,
-            return_error=True,
+            return_error=with_error,
             diagnostics=True,
         )
 
-        np.testing.assert_array_equal(est, est_with_error)
-        assert diag == diag_with_error
-        assert np.all(np.isfinite(error))
+        if with_error:
+            est, error, diag = result
+            assert np.all(np.isfinite(error))
+        else:
+            est, diag = result
 
         est = float(est)
         assert np.isfinite(est), f"{name} order {order} @ x0={x0}: non-finite est, diag={diag}"

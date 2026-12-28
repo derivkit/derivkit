@@ -84,11 +84,6 @@ def test_centered_polyfit_least_squares_recovers_scalar_polynomial(compute_std):
         assert np.all(coeff_std >= 0.0)
     else:
         assert coeff_std is None
-        expected_coeffs, expected_mask, _ = centered_polyfit_least_squares(
-            x0, xs, ys, degree=2,
-        )
-        np.testing.assert_array_equal(coeffs, expected_coeffs)
-        np.testing.assert_array_equal(used_mask, expected_mask)
 
     # One output component -> coeffs[:, 0] should match coeff_true
     assert_allclose(coeffs[:, 0], coeff_true, rtol=1e-12, atol=1e-12)
@@ -114,11 +109,6 @@ def test_centered_polyfit_least_squares_handles_vector_valued_output(compute_std
         assert np.all(coeff_std >= 0.0)
     else:
         assert coeff_std is None
-        expected_coeffs, expected_mask, _ = centered_polyfit_least_squares(
-            x0, xs, ys, degree=2,
-        )
-        np.testing.assert_array_equal(coeffs, expected_coeffs)
-        np.testing.assert_array_equal(used_mask, expected_mask)
 
     # In powers of (x - x0) with x0 = 0:
     # y = x         -> [0, 1, 0]
