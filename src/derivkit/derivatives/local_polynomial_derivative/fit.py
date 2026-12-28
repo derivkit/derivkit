@@ -185,7 +185,7 @@ def centered_polyfit_least_squares(
         xs: Sample locations (1D array-like).
         ys: Sample values (shape ``(n_samples,)`` or ``(n_samples, n_comp)``).
         degree: Polynomial degree.
-        compute_std: Whether to calculate coefficient standard deviations.
+        compute_std: When set to ``True``, calculates coefficient standard deviations.
 
     Returns:
         A tuple containing
