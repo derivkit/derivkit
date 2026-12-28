@@ -333,3 +333,25 @@ def test_polynomial_derivatives_across_parameter_scales(
     deriv = lp.differentiate(order=order, degree=3)
 
     np.testing.assert_allclose(deriv, expected, rtol=1e-8)
+
+
+@pytest.mark.parametrize("min_samples", [7, 9])
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_derivative_independent_of_return_error(min_samples, order):
+    """Tests that requesting errors does not change the derivative."""
+    config = LocalPolyConfig(min_samples=min_samples)
+    lp = LocalPolynomialDerivative(np.exp, 0.5, config=config)
+
+    deriv, diag = lp.differentiate(
+        order=order,
+        diagnostics=True,
+    )
+    deriv_with_error, error, diag_with_error = lp.differentiate(
+        order=order,
+        return_error=True,
+        diagnostics=True,
+    )
+
+    np.testing.assert_array_equal(deriv, deriv_with_error)
+    assert diag == diag_with_error
+    assert np.all(np.isfinite(error))

@@ -175,7 +175,9 @@ def centered_polyfit_least_squares(
     xs: np.ndarray,
     ys: np.ndarray,
     degree: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    *,
+    compute_std: bool = True,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
     """Calculates a plain least-squares polynomial fit in powers of (x - x0).
 
     Args:
@@ -183,6 +185,7 @@ def centered_polyfit_least_squares(
         xs: Sample locations (1D array-like).
         ys: Sample values (shape ``(n_samples,)`` or ``(n_samples, n_comp)``).
         degree: Polynomial degree.
+        compute_std: Whether to calculate coefficient standard deviations.
 
     Returns:
         A tuple containing
@@ -190,7 +193,7 @@ def centered_polyfit_least_squares(
             - An array of shape ``(degree+1, n_comp)`` with coefficients for
               :math:`sum_k a_k (x - x0)^k`.
             - A boolean mask of length ``n_samples`` (all ``True`` here).
-            - An array of shape ``(degree+1, n)``.
+            - Coefficient standard deviations, or ``None`` if not requested.
 
     Raises:
         FloatingPointError: If inputs or the design matrix are non-finite.
@@ -219,6 +222,9 @@ def centered_polyfit_least_squares(
     coeffs, *_ = np.linalg.lstsq(scaled_vander, ys, rcond=None)
     coeffs /= scale[:, None]
     used_mask = np.ones(xs.shape[0], dtype=bool)
+
+    if not compute_std:
+        return coeffs, used_mask, None
 
     y_fit = vander @ coeffs
     residuals = y_fit - ys  # (n_samples, n_comp)

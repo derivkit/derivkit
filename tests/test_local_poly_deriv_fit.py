@@ -330,3 +330,22 @@ def test_polyfit_rejects_nonfinite_inputs(value, target, trimmed):
             trimmed_polyfit(x0, DummyConfig(), xs, ys, degree=2)
         else:
             centered_polyfit_least_squares(x0, xs, ys, degree=2)
+
+
+def test_centered_polyfit_without_coefficient_std():
+    """Tests that skipping uncertainties preserves the fit."""
+    x0 = 0.5
+    xs = np.linspace(0.0, 1.0, 10)
+    ys = np.column_stack([np.sin(xs), np.exp(xs)])
+
+    coeffs, mask, std = centered_polyfit_least_squares(
+        x0, xs, ys, degree=3,
+    )
+    fast_coeffs, fast_mask, fast_std = centered_polyfit_least_squares(
+        x0, xs, ys, degree=3, compute_std=False,
+    )
+
+    np.testing.assert_array_equal(fast_coeffs, coeffs)
+    np.testing.assert_array_equal(fast_mask, mask)
+    assert std is not None
+    assert fast_std is None

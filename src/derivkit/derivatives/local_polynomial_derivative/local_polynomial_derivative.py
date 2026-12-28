@@ -117,7 +117,8 @@ class LocalPolynomialDerivative:
 
         # Always compute LS fit as a backup / cross-check
         coeffs_ls, used_mask_ls, coeff_std_ls = centered_polyfit_least_squares(
-            self.x0, xs, ys, degree
+            self.x0, xs, ys, degree,
+            compute_std=return_error and not ok,
         )
 
         # Decide which coefficients to trust
@@ -127,15 +128,14 @@ class LocalPolynomialDerivative:
             used_mask = used_mask_ls
             fit_type = "least_squares"
 
-            factorial = math.factorial(order)
-            a_k_ls = coeffs_ls[order]  # shape (n_comp,)
-            sigma_ak = coeff_std_ls[order]  # shape (n_comp,)
+            err = None
+            if return_error:
+                factorial = math.factorial(order)
+                deriv_ls = factorial * coeffs_ls[order]
+                sigma_deriv = factorial * coeff_std_ls[order]
 
-            deriv_ls = factorial * a_k_ls
-            sigma_deriv = factorial * sigma_ak
-
-            tiny = np.finfo(float).tiny  # this avoids division by zero
-            err = np.abs(sigma_deriv) / np.maximum(np.abs(deriv_ls), tiny)
+                tiny = np.finfo(float).tiny
+                err = np.abs(sigma_deriv) / np.maximum(np.abs(deriv_ls), tiny)
         else:
             # Both fits available -> compare their implied derivatives
             coeffs_trim = np.asarray(coeffs_trim)
@@ -185,11 +185,12 @@ class LocalPolynomialDerivative:
         deriv_out = float(deriv[0]) if n_comp == 1 else deriv
 
         # Make error output shape match the derivative shape
-        err_arr = np.asarray(err)
-        if n_comp == 1 and err_arr.ndim > 0:
-            err_out = float(err_arr[0])
-        else:
-            err_out = err_arr
+        if return_error:
+            err_arr = np.asarray(err)
+            if n_comp == 1 and err_arr.ndim > 0:
+                err_out = float(err_arr[0])
+            else:
+                err_out = err_arr
 
         if diagnostics:
             config = self.config
