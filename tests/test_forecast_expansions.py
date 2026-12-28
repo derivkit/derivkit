@@ -509,3 +509,68 @@ def test_delta_chi2_dali_order4_matches_formula() -> None:
     )
 
     assert np.isclose(got, expected)
+
+
+@pytest.mark.parametrize("forecast_order", [2, 3, 4])
+@pytest.mark.parametrize("p", [2, 5])
+@pytest.mark.parametrize("layout", ["C", "F", "strided"])
+def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
+    """Tests that DALI contractions agree for dense tensors across memory layouts."""
+    rng = np.random.default_rng(42)
+    theta0 = rng.normal(size=p)
+    fisher = _spd_fisher(p)
+
+    coefficients = {
+        2: (1.0, 1 / 4),
+        3: (1 / 3, 1 / 6, 1 / 36),
+        4: (1 / 12, 1 / 24, 1 / 72, 1 / 576),
+    }
+
+    dali = {1: (fisher,)}
+
+    for order in range(2, forecast_order + 1):
+        tensors = []
+
+        for rank in range(order + 1, 2 * order + 1):
+            shape = (p,) * rank
+
+            if layout == "strided":
+                tensor = rng.normal(
+                    size=(2 * p,) + shape[1:]
+                )[::2]
+            else:
+                tensor = np.array(
+                    rng.normal(size=shape), order=layout
+                )
+
+            tensors.append(tensor)
+
+        dali[order] = tuple(tensors)
+
+    for scale in (0.0, 0.01, 0.1, 1.0):
+        theta = theta0 + rng.normal(scale=scale, size=p)
+        d = theta - theta0
+        expected = float(d @ fisher @ d)
+
+        for order in range(2, forecast_order + 1):
+            for coefficient, tensor in zip(
+                coefficients[order], dali[order]
+            ):
+                rank = tensor.ndim
+                operands = [tensor, list(range(rank))]
+
+                for axis in range(rank):
+                    operands.extend([d, [axis]])
+
+                expected += coefficient * np.einsum(
+                    *operands, []
+                )
+
+        actual = build_delta_chi2_dali(
+            theta, theta0, dali,
+            forecast_order=forecast_order,
+        )
+
+        np.testing.assert_allclose(
+            actual, expected, rtol=1e-10, atol=1e-12
+        )

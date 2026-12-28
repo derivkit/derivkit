@@ -56,7 +56,6 @@ from numpy.typing import NDArray
 from derivkit.forecasting.forecast_core import SUPPORTED_FORECAST_ORDERS
 from derivkit.forecasting.priors_core import build_prior
 from derivkit.utils.tensors import (
-    contract_tensor_with_vector,
     evaluate_tensor_expansion,
 )
 from derivkit.utils.validate import (
@@ -330,6 +329,27 @@ def build_logposterior_fisher(
     return logprior_val - 0.5 * chi2 + source
 
 
+def _contract_dali_tensor(
+    tensor: NDArray[np.floating],
+    left: NDArray[np.floating],
+    right: NDArray[np.floating],
+) -> float:
+    """Contracts a DALI tensor with two flattened displacement products.
+
+    Args:
+        tensor: Forecast tensor.
+        left: Flattened displacement product for the leading axes.
+        right: Flattened displacement product for the remaining axes.
+
+    Returns:
+        Scalar tensor contraction.
+    """
+    matrix = np.asarray(tensor, dtype=float).reshape(
+        left.size, right.size
+    )
+    return float(left @ (matrix @ right))
+
+
 def build_delta_chi2_dali(
     theta: NDArray[np.floating],
     theta0: NDArray[np.floating],
@@ -425,22 +445,29 @@ def build_delta_chi2_dali(
     fisher = dali[1][0]
     chi2 = float(d @ fisher @ d)
 
+    # Reuse displacement products in the higher-order contractions.
+    q2 = np.outer(d, d).ravel()
+
     d1, d2 = dali[2]
-    chi2 += contract_tensor_with_vector(d1, d, 3)
-    chi2 += 1 / 4 * contract_tensor_with_vector(d2, d, 4)
+    chi2 += _contract_dali_tensor(d1, d, q2)
+    chi2 += 1 / 4 * _contract_dali_tensor(d2, q2, q2)
 
     if chosen >= 3:
+        q3 = np.outer(q2, d).ravel()
+
         t1, t2, t3 = dali[3]
-        chi2 += 1 / 3 * contract_tensor_with_vector(t1, d, 4)
-        chi2 += 1 / 6 * contract_tensor_with_vector(t2, d, 5)
-        chi2 += 1 / 36 * contract_tensor_with_vector(t3, d, 6)
+        chi2 += 1 / 3 * _contract_dali_tensor(t1, q2, q2)
+        chi2 += 1 / 6 * _contract_dali_tensor(t2, q2, q3)
+        chi2 += 1 / 36 * _contract_dali_tensor(t3, q3, q3)
 
     if chosen >= 4:
+        q4 = np.outer(q2, q2).ravel()
+
         qa1, qa2, qa3, qa4 = dali[4]
-        chi2 += 1 / 12 * contract_tensor_with_vector(qa1, d, 5)
-        chi2 += 1 / 24 * contract_tensor_with_vector(qa2, d, 6)
-        chi2 += 1 / 72 * contract_tensor_with_vector(qa3, d, 7)
-        chi2 += 1 / 576 * contract_tensor_with_vector(qa4, d, 8)
+        chi2 += 1 / 12 * _contract_dali_tensor(qa1, q2, q3)
+        chi2 += 1 / 24 * _contract_dali_tensor(qa2, q3, q3)
+        chi2 += 1 / 72 * _contract_dali_tensor(qa3, q3, q4)
+        chi2 += 1 / 576 * _contract_dali_tensor(qa4, q4, q4)
 
     return float(chi2)
 
