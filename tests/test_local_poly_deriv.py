@@ -99,12 +99,13 @@ def test_polynomial_exact_derivatives(degree, x0):
 
 
 @pytest.mark.parametrize("x0", [-2.0, -0.7, 0.0, 0.5, 1.3, 2.0])
-def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0):
-    """LocalPolynomialDerivative should be accurate on smooth functions."""
+@pytest.mark.parametrize("min_samples", [7, 8, 9])
+def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0, min_samples):
+    """Tests that smooth function derivatives are accurate and independent of error estimation."""
     config = LocalPolyConfig(
         rel_steps=(0.01, 0.02, 0.04, 0.08),
         max_degree=6,
-        min_samples=8,
+        min_samples=min_samples,
         center=True,
         tol_rel=1e-2,
     )
@@ -128,6 +129,16 @@ def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0):
         (d2, d2_true, diag2, 2),
         (d3, d3_true, diag3, 3),
     ]:
+        est_with_error, error, diag_with_error = lp.differentiate(
+            order=order,
+            return_error=True,
+            diagnostics=True,
+        )
+
+        np.testing.assert_array_equal(est, est_with_error)
+        assert diag == diag_with_error
+        assert np.all(np.isfinite(error))
+
         est = float(est)
         assert np.isfinite(est), f"{name} order {order} @ x0={x0}: non-finite est, diag={diag}"
         err = _rel_err(est, truth)
@@ -333,28 +344,6 @@ def test_polynomial_derivatives_across_parameter_scales(
     deriv = lp.differentiate(order=order, degree=3)
 
     np.testing.assert_allclose(deriv, expected, rtol=1e-8)
-
-
-@pytest.mark.parametrize("min_samples", [7, 9])
-@pytest.mark.parametrize("order", [1, 2, 3])
-def test_derivative_independent_of_return_error(min_samples, order):
-    """Tests that requesting errors does not change the derivative."""
-    config = LocalPolyConfig(min_samples=min_samples)
-    lp = LocalPolynomialDerivative(np.exp, 0.5, config=config)
-
-    deriv, diag = lp.differentiate(
-        order=order,
-        diagnostics=True,
-    )
-    deriv_with_error, error, diag_with_error = lp.differentiate(
-        order=order,
-        return_error=True,
-        diagnostics=True,
-    )
-
-    np.testing.assert_array_equal(deriv, deriv_with_error)
-    assert diag == diag_with_error
-    assert np.all(np.isfinite(error))
 
 
 def test_reuses_successful_untrimmed_fit(monkeypatch):
