@@ -19,7 +19,7 @@ def test_local_poly_config_defaults():
 
     assert cfg.tol_rel == 0.01
     assert cfg.tol_abs == 1e-10
-    assert cfg.min_samples == 9
+    assert cfg.min_samples == 6
     assert cfg.max_trim == 10
     assert cfg.max_degree == 7
     assert cfg.center is True

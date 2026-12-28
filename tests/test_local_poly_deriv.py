@@ -296,3 +296,18 @@ def test_uncentered_fallback_diagnostics():
     assert diag["max_rel_err_used"] < 1e-10
     assert diag["center"]
     assert not config.center
+
+
+def test_default_config_allows_trimmed_fit():
+    """Tests that default sampling permits trimmed polynomial regression."""
+    lp = LocalPolynomialDerivative(np.exp, 0.5)
+
+    deriv, diag = lp.differentiate(
+        order=1,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, np.exp(0.5), rtol=1e-6)
+    assert diag["n_all"] == 8
+    assert diag["ok"]
+    assert diag["fit_type"] == "trimmed"

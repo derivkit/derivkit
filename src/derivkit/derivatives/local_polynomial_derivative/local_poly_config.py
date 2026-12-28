@@ -23,7 +23,7 @@ class LocalPolyConfig:
         rel_steps=(0.01, 0.02, 0.04, 0.08),
         tol_rel: float = 0.01,
         tol_abs: float = 1e-10,
-        min_samples: int = 9,
+        min_samples: int = 6,
         max_trim: int = 10,
         max_degree: int = 7,
         center: bool = True,
