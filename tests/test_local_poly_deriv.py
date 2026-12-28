@@ -269,3 +269,30 @@ def test_uncentered_polynomial_derivatives(order):
 
     np.testing.assert_allclose(deriv, expected, rtol=1e-8)
     assert diag["fit_type"] == "trimmed"
+
+
+def test_uncentered_fallback_diagnostics():
+    """Tests that fallback diagnostics use the centered polynomial basis."""
+    config = LocalPolyConfig(
+        center=False,
+        min_samples=9,
+    )
+
+    x0 = 0.7
+    lp = LocalPolynomialDerivative(
+        lambda x: 2.0 + 3.0 * x + 4.0 * x**2,
+        x0,
+        config=config,
+    )
+
+    deriv, diag = lp.differentiate(
+        order=1,
+        degree=2,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, 3.0 + 8.0 * x0)
+    assert diag["fit_type"] == "least_squares"
+    assert diag["max_rel_err_used"] < 1e-10
+    assert diag["center"]
+    assert not config.center

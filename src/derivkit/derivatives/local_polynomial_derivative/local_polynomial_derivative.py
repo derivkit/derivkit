@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from copy import copy
 from typing import Any, Callable
 
 import numpy as np
@@ -191,9 +192,14 @@ class LocalPolynomialDerivative:
             err_out = err_arr
 
         if diagnostics:
+            config = self.config
+            if fit_type == "least_squares" and not config.center:
+                config = copy(config)
+                config.center = True
+
             diag = make_diagnostics(
                 self.x0,
-                self.config,
+                config,
                 xs,
                 ys,
                 used_mask,
