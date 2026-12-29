@@ -231,6 +231,7 @@ def _filter_derivative_kwargs(
             "n_workers",
         },
         "polyfit": {
+            "config",
             "method",
             "degree",
             "return_error",
