@@ -825,18 +825,18 @@ def test_dali_sampling_validates_once(monkeypatch, method, forecast_order):
         (2.5, None, TypeError, "must be an integer"),
         (True, None, TypeError, "must be an integer"),
         (2, [], TypeError, "bias must be a dictionary"),
-        (2, {}, ValueError, "bias must contain tensor order 1"),
+        (2, {}, ValueError, "Missing systematic mismatch tensor of order 1"),
         (
             2,
             {1: np.zeros(2)},
             ValueError,
-            "bias must contain tensor order 2",
+            "Missing systematic mismatch tensor of order 2",
         ),
         (
             2,
             {1: np.zeros(2), 2: np.zeros(2)},
             ValueError,
-            r"bias\[2\] must have shape",
+            "Systematic mismatch tensor of order 2 must have shape",
         ),
     ],
 )

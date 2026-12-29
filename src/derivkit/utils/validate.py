@@ -282,8 +282,9 @@ def validate_dali_shape(
 
         check_finite: If ``True``, require all validated arrays to be finite.
         forecast_order: Optional DALI evaluation order to validate.
-            If None, only the tensor structure is validated unless bias
-            is provided.
+            If neither forecast_order nor bias is provided, only the
+            forecast tensor structure is validated. If bias is provided
+            without an explicit order, the highest available order is used.
         bias: Optional systematic mismatch tensors to validate.
 
     Raises:
@@ -402,7 +403,10 @@ def validate_dali_shape(
             _require_tensor(m[3], idx=3, expected_ndim=8)
             return
 
-        raise ValueError(f"Unsupported forecast order={order}. Expected 1, 2, 3, or 4.")
+        raise ValueError(
+            f"Unsupported forecast order={order}. "
+            f"Supported values: {SUPPORTED_FORECAST_ORDERS}."
+        )
 
     def _validate_tuple_multiplet(m: tuple[Any, ...]) -> None:
         """Validate a single multiplet tuple and infer its forecast order from structure.
@@ -482,11 +486,14 @@ def validate_dali_shape(
         for order in keys_sorted:
             _validate_order_multiplet(order, dali[order])
 
+        # Structural validation is sufficient for tensor extraction
+        # and slicing. Evaluation additionally checks order and bias.
         if forecast_order is not None or bias is not None:
             chosen = keys_sorted[-1] if forecast_order is None else forecast_order
 
-            if isinstance(chosen, (bool, np.bool_)) or not isinstance(
-                    chosen, (int, np.integer)
+            if (
+                isinstance(chosen, (bool, np.bool_))
+                or not isinstance(chosen, (int, np.integer))
             ):
                 raise TypeError(
                     f"forecast_order must be an integer or None; got {type(chosen)}."
@@ -512,12 +519,15 @@ def validate_dali_shape(
 
                 for n in range(1, chosen + 1):
                     if n not in bias:
-                        raise ValueError(f"bias must contain tensor order {n}.")
+                        raise ValueError(
+                            f"Missing systematic mismatch tensor of order {n}."
+                        )
 
                     expected_shape = (p,) * n
                     if np.shape(bias[n]) != expected_shape:
                         raise ValueError(
-                            f"bias[{n}] must have shape {expected_shape}; "
+                            f"Systematic mismatch tensor of order {n} must have "
+                            f"shape {expected_shape}; "
                             f"got {np.shape(bias[n])}."
                         )
 

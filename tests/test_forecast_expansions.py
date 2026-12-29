@@ -606,7 +606,7 @@ def test_dali_automatic_order_rejects_invalid_keys(evaluator):
     "kwargs,match",
     [
         ({"forecast_order": 0}, "not supported"),
-        ({"bias": {}}, "bias must contain tensor order 1"),
+        ({"bias": {}}, "Missing systematic mismatch tensor of order 1"),
     ],
 )
 def test_dali_invalid_configuration_precedes_prior_rejection(kwargs, match):
