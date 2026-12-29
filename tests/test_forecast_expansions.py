@@ -386,15 +386,27 @@ def test_delta_chi2_dali_order3_matches_formula() -> None:
     assert got == pytest.approx(expected)
 
 
-def test_delta_chi2_dali_rejects_forecast_order_1() -> None:
-    """Tests that build_delta_chi2_dali rejects forecast_order=1."""
-    p = 2
-    theta0 = np.zeros(p)
-    theta = np.ones(p)
-    dali = _toy_dali_doublet(p)
+@pytest.mark.parametrize("forecast_order", [1, None])
+@pytest.mark.parametrize("include_doublet", [False, True])
+def test_delta_chi2_dali_order1_matches_fisher(
+    forecast_order, include_doublet
+):
+    """Tests that order-1 DALI evaluation recovers the Fisher approximation."""
+    theta0 = np.array([0.1, -0.2])
+    theta = np.array([0.4, 0.3])
+    dali = _toy_dali_doublet(2)
 
-    with pytest.raises(ValueError, match="requires forecast_order >= 2"):
-        build_delta_chi2_dali(theta, theta0, dali, forecast_order=1)
+    if not include_doublet:
+        dali = {1: dali[1]}
+    elif forecast_order is None:
+        dali = {1: dali[1], 2: tuple(np.zeros_like(t) for t in dali[2])}
+
+    d = theta - theta0
+    expected = float(d @ dali[1][0] @ d)
+
+    assert build_delta_chi2_dali(
+        theta, theta0, dali, forecast_order=forecast_order
+    ) == pytest.approx(expected)
 
 
 def test_delta_chi2_dali_rejects_missing_required_keys() -> None:
@@ -404,7 +416,7 @@ def test_delta_chi2_dali_rejects_missing_required_keys() -> None:
     theta = np.ones(p)
     f = _spd_fisher(p, seed=0)
 
-    with pytest.raises(ValueError, match="must contain keys 1 and 2"):
+    with pytest.raises(ValueError, match="Requested forecast order 2 is unavailable"):
         build_delta_chi2_dali(theta, theta0, {1: (f,)}, forecast_order=2)
 
 
@@ -593,7 +605,7 @@ def test_dali_automatic_order_rejects_invalid_keys(evaluator):
 @pytest.mark.parametrize(
     "kwargs,match",
     [
-        ({"forecast_order": 1}, "requires forecast_order >= 2"),
+        ({"forecast_order": 0}, "not supported"),
         ({"bias": {}}, "bias must contain tensor order 1"),
     ],
 )

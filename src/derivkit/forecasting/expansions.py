@@ -333,7 +333,9 @@ def _contract_dali_tensor(
     left: NDArray[np.floating],
     right: NDArray[np.floating],
 ) -> float:
-    """Contracts a DALI tensor with two flattened displacement products.
+    """Contracts a validated DALI tensor with flattened displacement products.
+
+    Tensor shapes are checked before evaluation by ``validate_dali_shape``.
 
     Args:
         tensor: Forecast tensor.
@@ -366,6 +368,9 @@ def _evaluate_dali_chi2(
     """
     fisher = dali[1][0]
     chi2 = float(d @ fisher @ d)
+
+    if chosen == 1:
+        return chi2
 
     # Reuse displacement products in the higher-order contractions.
     q2 = np.outer(d, d).ravel()
@@ -415,6 +420,7 @@ def build_delta_chi2_dali(
 
     The evaluated quantity is:
 
+    - order 1: ``d.T @ F @ d``
     - order 2: ``d.T @ F @ d + D1[d^3] + (1/4) D2[d^4]``
     - order 3: order 2 plus ``(1/3) T1[d^4] + (1/6) T2[d^5] + (1/36) T3[d^6]``
     - order 4: order 3 plus ``(1/12) Qa1[d^5] + (1/24) Qa2[d^6]``
@@ -425,7 +431,7 @@ def build_delta_chi2_dali(
         theta0: Expansion point (fiducial parameters).
         dali: Forecast tensors as a dict.
         forecast_order: Maximum order to include. If ``None``, uses the highest key in
-            ``dali`` and requires it to be at least 2.
+            ``dali``. Order 1 corresponds to the Fisher approximation.
 
     Returns:
         Scalar ``delta_chi2``.

@@ -17,6 +17,7 @@ __all__ = [
     "validate_covariance_matrix_shape",
     "validate_symmetric_psd",
     "validate_fisher_shape",
+    "SUPPORTED_FORECAST_ORDERS",
     "validate_dali_shape",
     "resolve_dali_introduced_multiplet",
     "resolve_dali_assembled_multiplet",
@@ -29,6 +30,14 @@ __all__ = [
     "flatten_matrix_c_order",
     "require_callable",
 ]
+
+#:  The supported orders of the DALI expansion.
+#:
+#:  A value of 1 corresponds to the Fisher matrix.
+#:  A value of 2 corresponds to the DALI doublet.
+#:  A value of 3 corresponds to the DALI triplet.
+#:  A value of 4 corresponds to the DALI quadruplet.
+SUPPORTED_FORECAST_ORDERS = (1, 2, 3, 4)
 
 def is_finite_and_differentiable(
     function: Callable[[float], Any],
@@ -483,30 +492,16 @@ def validate_dali_shape(
                     f"forecast_order must be an integer or None; got {type(chosen)}."
                 )
 
-            if chosen not in (1, 2, 3, 4):
+            if chosen not in SUPPORTED_FORECAST_ORDERS:
                 raise ValueError(
                     f"forecast_order={chosen} is not supported."
-                    " Supported values: (1, 2, 3, 4)."
+                    f" Supported values: {SUPPORTED_FORECAST_ORDERS}."
                 )
 
-            if chosen < 2:
+            if chosen not in dali:
                 raise ValueError(
-                    "DALI evaluation requires forecast_order >= 2."
-                )
-
-            if 2 not in dali:
-                raise ValueError(
-                    "dali must contain keys 1 and 2 (Fisher + doublet tensors)."
-                )
-
-            if chosen >= 3 and 3 not in dali:
-                raise ValueError(
-                    "forecast_order=3 requires dali to contain key 3 (triplet tensors)."
-                )
-
-            if chosen >= 4 and 4 not in dali:
-                raise ValueError(
-                    "forecast_order=4 requires dali to contain key 4 (quadruplet tensors)."
+                    f"Requested forecast order {chosen} is unavailable. "
+                    f"Available orders: {keys_sorted}."
                 )
 
             if bias is not None:
@@ -657,7 +652,7 @@ def resolve_dali_assembled_multiplet(
         chosen = available[-1] if forecast_order is None else int(forecast_order)
         if chosen not in dali:
             raise ValueError(f"forecast_order={chosen} not in DALI dict keys {available}.")
-        if chosen not in (1, 2, 3, 4):
+        if chosen not in SUPPORTED_FORECAST_ORDERS:
             raise ValueError(f"forecast_order must be 1, 2, 3, or 4; got {chosen}.")
 
         # Always include Fisher

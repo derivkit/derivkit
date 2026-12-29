@@ -728,7 +728,7 @@ def test_dali_emcee_nongaussian_mean_against_grid():
 
 
 @pytest.mark.parametrize("method", ["importance", "emcee"])
-@pytest.mark.parametrize("forecast_order", [2, 3, 4, None])
+@pytest.mark.parametrize("forecast_order", [1, 2, 3, 4, None])
 def test_dali_sampling_validates_once(monkeypatch, method, forecast_order):
     """Tests that DALI sampling validates once and preserves posterior values."""
     theta0, dali = _toy_dali_dict(2)
@@ -819,9 +819,9 @@ def test_dali_sampling_validates_once(monkeypatch, method, forecast_order):
 @pytest.mark.parametrize(
     "forecast_order,bias,error,match",
     [
-        (1, None, ValueError, "forecast_order >= 2"),
+        (0, None, ValueError, "not supported"),
         (5, None, ValueError, "not supported"),
-        (4, None, ValueError, "contain key 4"),
+        (4, None, ValueError, "Requested forecast order 4 is unavailable"),
         (2.5, None, TypeError, "must be an integer"),
         (True, None, TypeError, "must be an integer"),
         (2, [], TypeError, "bias must be a dictionary"),
