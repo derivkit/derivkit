@@ -213,41 +213,30 @@ def gauss_richardson_extrapolate(
     kb = (b[:, None] * b[None, :]) * ke
     kb += jitter * np.eye(n)
 
-    # we then precompute the matrix-vector product kb^{-1} 1
     one = np.ones(n)
-    kb_inv_1 = np.linalg.solve(kb, one)
-
     flat = y.reshape(n, -1)
-    means = []
-    errs = []
+
+    # Solve all right-hand sides using the same kernel matrix.
+    solved = np.linalg.solve(kb, np.column_stack((one, flat)))
+    kb_inv_1 = solved[:, 0]
+    kb_inv_y = solved[:, 1:]
 
     denom = float(one @ kb_inv_1)
-    for j in range(flat.shape[1]):
-        col = flat[:, j]
+    means = (one @ kb_inv_y) / denom
 
-        # reuse kb_inv_1 or recompute:
-        kb_inv_y = np.linalg.solve(kb, col)
+    residuals = flat - means[None, :]
+    kb_inv_residuals = (
+        kb_inv_y - kb_inv_1[:, None] * means[None, :]
+    )
 
-        num = float(one @ kb_inv_y)
-        mean0 = num / denom  # μ̂
+    sigma2 = np.sum(
+        residuals * kb_inv_residuals, axis=0
+    ) / max(n - 1, 1)
 
-        # Residuals
-        resid = col - mean0 * one
-        kb_inv_resid = np.linalg.solve(kb, resid)
+    variances = sigma2 / denom if denom > 0 else np.zeros_like(sigma2)
 
-        # Noise variance estimate
-        sigma2 = float(resid @ kb_inv_resid) / max(n - 1, 1)
-
-        # Variance at h=0
-        var0 = sigma2 / denom if denom > 0 else 0.0
-        var0 = max(var0, 0.0)
-        std0 = float(np.sqrt(var0))
-
-        means.append(mean0)
-        errs.append(std0)
-
-    means_arr = np.array(means).reshape(y.shape[1:])
-    errs_arr = np.array(errs).reshape(y.shape[1:])
+    means_arr = means.reshape(y.shape[1:])
+    errs_arr = np.sqrt(np.maximum(variances, 0.0)).reshape(y.shape[1:])
 
     if means_arr.ndim == 0:
         return float(means_arr), float(errs_arr)
