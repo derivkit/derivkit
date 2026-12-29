@@ -413,3 +413,78 @@ def test_split_xy_covariance_mapping_reorder_invalid_partition_raises():
 
     with pytest.raises(ValueError, match=r"disjoint|cover all indices|partition"):
         split_xy_covariance(spec, nx=2)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1e-15, 1e15])
+def test_solve_or_pinv_nonsymmetric_matrix(scale):
+    """Tests that nonsymmetric matrices are solved correctly."""
+    matrix = scale * np.array([
+        [4.0, 3.0],
+        [1.0, 2.0],
+    ])
+    vector = scale * np.array([1.0, 2.0])
+
+    result = solve_or_pinv(matrix, vector)
+
+    np.testing.assert_allclose(
+        result,
+        np.linalg.solve(matrix, vector),
+    )
+
+
+def test_invert_covariance_pinv_warning_rcond(caplog):
+    """Tests that the pseudoinverse warning includes the cutoff."""
+    cov = np.ones((2, 2))
+
+    invert_covariance(cov, rcond=1e-8)
+
+    assert "rcond=1e-08" in caplog.text
+
+
+def test_solve_or_pinv_nonsymmetric_singular_matrix():
+    """Tests that nonsymmetric singular matrices use a general pseudoinverse."""
+    matrix = 1e-15 * np.array([
+        [1.0, 2.0],
+        [0.0, 0.0],
+    ])
+    vector = 1e-15 * np.array([1.0, 0.0])
+
+    result = solve_or_pinv(matrix, vector)
+
+    np.testing.assert_allclose(
+        result,
+        np.linalg.pinv(matrix) @ vector,
+    )
+
+
+def test_invert_covariance_nonsymmetric_singular_matrix():
+    """Tests that nonsymmetric covariance inversion preserves both triangles."""
+    cov = 1e-15 * np.array([
+        [1.0, 2.0],
+        [0.0, 0.0],
+    ])
+
+    np.testing.assert_allclose(
+        invert_covariance(cov),
+        np.linalg.pinv(cov),
+    )
+
+
+def test_invert_covariance_ill_conditioned_full_rank(caplog):
+    """Tests that ill-conditioned full-rank matrices retain exact inversion."""
+    cov = np.diag([1.0, 1e-13])
+
+    result = invert_covariance(cov, rcond=1e-12)
+
+    assert_allclose(result, np.linalg.inv(cov))
+    assert "ill-conditioned" in caplog.text
+    assert "falling back" not in caplog.text
+
+
+def test_invert_covariance_rank_threshold():
+    """Tests that numerical rank deficiency triggers pseudoinversion."""
+    cov = np.diag([1.0, 1e-18])
+
+    result = invert_covariance(cov)
+
+    assert_allclose(result, np.linalg.pinv(cov))
