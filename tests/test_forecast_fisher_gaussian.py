@@ -221,3 +221,72 @@ def test_build_gaussian_fisher_matrix_raises_on_vector_mean_wrong_length():
             method="finite",
             n_workers=1,
         )
+
+
+def test_fixed_covariance_returns_derivatives():
+    """Tests that fixed covariance returns only mean derivatives."""
+    fisher, derivatives = build_gaussian_fisher_matrix(
+        theta0=np.array([0.0]),
+        cov=np.eye(1),
+        function=lambda theta: 2.0 * theta,
+        method="finite",
+        return_derivatives=True,
+    )
+
+    np.testing.assert_allclose(fisher, [[4.0]])
+    np.testing.assert_allclose(derivatives["mean"], [[2.0]])
+    assert derivatives["covariance"] is None
+
+
+@pytest.mark.parametrize("return_derivatives", [False, True])
+def test_covariance_only_fisher(return_derivatives):
+    """Tests that covariance-only Fisher matches the analytic result."""
+    result = build_gaussian_fisher_matrix(
+        theta0=np.array([0.0]),
+        cov=lambda theta: np.array([[np.exp(theta[0])]]),
+        function=None,
+        method="finite",
+        return_derivatives=return_derivatives,
+    )
+
+    if return_derivatives:
+        fisher, derivatives = result
+        assert derivatives["mean"] is None
+        np.testing.assert_allclose(
+            derivatives["covariance"],
+            [[[1.0]]],
+            rtol=1e-5,
+        )
+    else:
+        fisher = result
+
+    np.testing.assert_allclose(fisher, [[0.5]], rtol=1e-5)
+
+
+def test_gaussian_fisher_returns_both_derivatives():
+    """Tests that generalized Fisher returns both derivative contributions."""
+    fisher, derivatives = build_gaussian_fisher_matrix(
+        theta0=np.array([0.0]),
+        cov=lambda theta: np.array([[np.exp(theta[0])]]),
+        function=lambda theta: 2.0 * theta,
+        method="finite",
+        return_derivatives=True,
+    )
+
+    np.testing.assert_allclose(fisher, [[4.5]], rtol=1e-5)
+    np.testing.assert_allclose(derivatives["mean"], [[2.0]])
+    np.testing.assert_allclose(
+        derivatives["covariance"],
+        [[[1.0]]],
+        rtol=1e-5,
+    )
+
+
+def test_gaussian_fisher_without_parameter_dependence():
+    """Tests that missing mean and fixed covariance raise an error."""
+    with pytest.raises(ValueError):
+        build_gaussian_fisher_matrix(
+            theta0=np.array([0.0]),
+            cov=np.eye(1),
+            function=None,
+        )
