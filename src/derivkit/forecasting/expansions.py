@@ -336,6 +336,8 @@ def _contract_dali_tensor(
     """Contracts a validated DALI tensor with flattened displacement products.
 
     Tensor shapes are checked before evaluation by ``validate_dali_shape``.
+    The flattened displacement products match the leading and remaining
+    tensor axes, respectively. Validation is not repeated during sampling.
 
     Args:
         tensor: Forecast tensor.
@@ -447,11 +449,11 @@ def build_delta_chi2_dali(
         raise ValueError(
             f"theta and theta0 must have the same shape; got {theta.shape} and {theta0.shape}.")
 
-    # DALI evaluation requires the dict form (needs Fisher inside dali[1]).
+    # DALI evaluation requires a dictionary of forecast multiplets.
     if not isinstance(dali, dict):
         raise TypeError(
             "build_delta_chi2_dali expects the dict form from get_forecast_tensors "
-            "(needs dali[1]=(F,) plus higher-order tensors)."
+            "(starting with the Fisher multiplet)."
         )
 
     chosen = len(dali) if forecast_order is None else forecast_order

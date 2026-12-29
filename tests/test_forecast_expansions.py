@@ -527,7 +527,7 @@ def test_delta_chi2_dali_order4_matches_formula() -> None:
 @pytest.mark.parametrize("p", [2, 5])
 @pytest.mark.parametrize("layout", ["C", "F", "strided"])
 def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
-    """Tests that DALI contractions agree for dense tensors across memory layouts."""
+    """Tests that DALI contractions match einsum for contiguous and strided tensors."""
     rng = np.random.default_rng(42)
     theta0 = rng.normal(size=p)
     fisher = _spd_fisher(p)
@@ -538,6 +538,7 @@ def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
         4: (1 / 12, 1 / 24, 1 / 72, 1 / 576),
     }
 
+    # Populate every higher-order multiplet with nonzero random tensors.
     dali = {1: (fisher,)}
 
     for order in range(2, forecast_order + 1):
@@ -554,6 +555,14 @@ def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
                 tensor = np.array(
                     rng.normal(size=shape), order=layout
                 )
+
+            if layout == "C":
+                assert tensor.flags.c_contiguous
+            elif layout == "F":
+                assert tensor.flags.f_contiguous
+            else:
+                assert not tensor.flags.c_contiguous
+                assert not tensor.flags.f_contiguous
 
             tensors.append(tensor)
 
@@ -660,3 +669,47 @@ def test_dali_order1_matches_fisher_posterior(forecast_order, with_bias):
 
     assert actual == pytest.approx(expected)
     assert actual == pytest.approx(reference)
+
+
+@pytest.mark.parametrize(
+    "order,index,coefficient",
+    [
+        (2, 0, 1.0),
+        (2, 1, 1 / 4),
+        (3, 0, 1 / 3),
+        (3, 1, 1 / 6),
+        (3, 2, 1 / 36),
+        (4, 0, 1 / 12),
+        (4, 1, 1 / 24),
+        (4, 2, 1 / 72),
+        (4, 3, 1 / 576),
+    ],
+)
+def test_dali_individual_tensor_contribution(order, index, coefficient):
+    """Tests that each higher-order DALI tensor has the correct contribution."""
+    rng = np.random.default_rng(42)
+    p = 2
+    theta0 = np.zeros(p)
+    d = np.array([0.4, -0.7])
+
+    dali = {1: (np.zeros((p, p)),)}
+
+    for n in range(2, order + 1):
+        dali[n] = tuple(
+            np.zeros((p,) * rank)
+            for rank in range(n + 1, 2 * n + 1)
+        )
+
+    tensor = dali[order][index]
+    tensor[...] = rng.normal(size=tensor.shape)
+
+    expected = coefficient * sum(
+        tensor[indices] * np.prod(d[list(indices)])
+        for indices in np.ndindex(tensor.shape)
+    )
+
+    actual = build_delta_chi2_dali(
+        d, theta0, dali, forecast_order=order
+    )
+
+    assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12)
