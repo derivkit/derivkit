@@ -49,15 +49,19 @@ def test_forecast_tensor_contractions(covariance_kind, symmetrize):
         assert len(tensors[m]) == m
 
         for k in range(1, m + 1):
-            left = derivatives[m].reshape(n, -1)
-            right = derivatives[k].reshape(n, -1)
+            expected = np.empty((p,) * (m + k))
 
-            expected = np.einsum(
-                "ia,ij,jb->ab",
-                left,
-                invcov,
-                right,
-            ).reshape((p,) * (m + k))
+            for index in np.ndindex(expected.shape):
+                left_index = index[:m]
+                right_index = index[m:]
+
+                expected[index] = sum(
+                    derivatives[m][(i,) + left_index]
+                    * invcov[i, j]
+                    * derivatives[k][(j,) + right_index]
+                    for i in range(n)
+                    for j in range(n)
+                )
 
             if symmetrize:
                 expected = symmetrize_tensor(expected)

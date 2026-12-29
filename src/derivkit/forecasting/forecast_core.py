@@ -184,6 +184,8 @@ def get_forecast_tensors(
                 f"{derivative.shape}; expected {expected_shape}."
             )
 
+        # Flatten only the parameter axes in C order, preserving their
+        # index ordering when restoring the contracted tensor shape.
         flattened = derivative.reshape(n_observables, -1)
 
         weighted_derivatives[order1] = invcov @ flattened

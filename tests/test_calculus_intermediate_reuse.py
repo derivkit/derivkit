@@ -1,18 +1,17 @@
 """Tests for intermediate derivative reuse."""
 
-from importlib import import_module
 from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from derivkit import CalculusKit
+from derivkit.calculus import hyper_hessian as module
 
 
 @pytest.mark.parametrize("order", [3, 4])
 def test_intermediate_reuse_reduces_computations(order):
     """Tests that intermediate reuse reduces computations without changing results."""
-    module = import_module("derivkit.calculus.hyper_hessian")
     theta0 = np.array([0.2, 0.5, 0.8])
 
     def model(theta):
@@ -94,7 +93,6 @@ def test_intermediate_reuse_isolation():
 
 def test_intermediate_reuse_respects_cache_opt_out():
     """Tests that disabling caching also disables intermediate derivative reuse."""
-    module = import_module("derivkit.calculus.hyper_hessian")
     theta0 = np.array([0.2, 0.5, 0.8])
 
     def model(theta):
