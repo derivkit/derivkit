@@ -4,14 +4,34 @@ import numpy as np
 import pytest
 
 from derivkit import CalculusKit, DerivativeKit, ForecastKit, LocalPolyConfig
+from derivkit.derivatives.local_polynomial_derivative.local_polynomial_derivative import (
+    LocalPolynomialDerivative,
+)
 
 
 @pytest.fixture
-def config():
-    """Returns a local polynomial configuration with restricted sampling."""
-    return LocalPolyConfig(
+def config(monkeypatch):
+    """Returns a restricted configuration and verifies engine forwarding."""
+    configuration = LocalPolyConfig(
         rel_steps=tuple(np.linspace(0.001, 0.008, 10)),
     )
+    original_init = LocalPolynomialDerivative.__init__
+    received = []
+
+    def checked_init(self, *args, **kwargs):
+        """Verifies that the engine receives the supplied configuration."""
+        assert kwargs.get("config") is configuration
+        original_init(self, *args, **kwargs)
+        assert self.config is configuration
+        received.append(self.config)
+
+    monkeypatch.setattr(
+        LocalPolynomialDerivative, "__init__", checked_init,
+    )
+
+    yield configuration
+
+    assert received
 
 
 @pytest.fixture
