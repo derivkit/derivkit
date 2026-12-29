@@ -220,12 +220,16 @@ def _build_hyper_hessian(
         """
         return evaluate_entry(indices, tuple(theta))
 
-    vals = parallel_execute(
-        entry_worker,
-        arg_tuples=index_combinations,
-        outer_workers=outer_workers,
-        inner_workers=iw,
-    )
+    try:
+        vals = parallel_execute(
+            entry_worker,
+            arg_tuples=index_combinations,
+            outer_workers=outer_workers,
+            inner_workers=iw,
+        )
+    finally:
+        # Break the recursive closure and release cached derivatives.
+        evaluate_entry = None
 
     hess = np.empty((*out_shape, *([p] * order)), dtype=float)
 

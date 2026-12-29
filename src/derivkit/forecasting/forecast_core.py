@@ -177,6 +177,13 @@ def get_forecast_tensors(
             )
 
         derivative = derivatives[order1]
+        expected_shape = (n_observables,) + (theta0_arr.size,) * order1
+        if derivative.shape != expected_shape:
+            raise ValueError(
+                f"Derivative of order {order1} has shape "
+                f"{derivative.shape}; expected {expected_shape}."
+            )
+
         flattened = derivative.reshape(n_observables, -1)
 
         weighted_derivatives[order1] = invcov @ flattened

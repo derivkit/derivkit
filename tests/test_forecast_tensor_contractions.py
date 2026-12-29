@@ -73,3 +73,32 @@ def test_forecast_tensor_contractions(covariance_kind, symmetrize):
                 rtol=1e-12,
                 atol=1e-12,
             )
+
+
+@pytest.mark.parametrize(
+    "order, shape",
+    [
+        (1, (3, 5)),
+        (1, (5, 4)),
+        (2, (5, 9)),
+        (2, (5, 3, 4)),
+        (3, (5, 3, 9)),
+        (4, (5, 3, 3, 9)),
+    ],
+)
+def test_precomputed_derivative_shape_validation(order, shape):
+    """Tests that incorrectly shaped precomputed derivatives are rejected."""
+    derivatives = {
+        k: np.ones((5,) + (3,) * k)
+        for k in range(1, order + 1)
+    }
+    derivatives[order] = np.ones(shape)
+
+    with pytest.raises(ValueError, match=f"Derivative of order {order}"):
+        get_forecast_tensors(
+            function=lambda theta: np.zeros(5),
+            theta0=np.ones(3),
+            cov=np.eye(5),
+            forecast_order=order,
+            derivatives=derivatives,
+        )
