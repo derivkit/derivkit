@@ -243,3 +243,93 @@ def test_return_error_with_diagnostics_triplet():
     assert isinstance(diag, dict)
     assert "fit_type" in diag
     assert "n_workers" in diag
+
+
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_uncentered_polynomial_derivatives(order):
+    """Tests that uncentered derivatives are evaluated at the expansion point."""
+    x0 = 0.7
+    coeffs = [2.0, 3.0, 4.0, 5.0]
+
+    config = LocalPolyConfig(
+        center=False,
+        min_samples=6,
+    )
+
+    f = partial(poly_function, coeffs=coeffs, degree=3)
+    lp = LocalPolynomialDerivative(f, x0, config=config)
+
+    deriv, diag = lp.differentiate(
+        order=order,
+        degree=3,
+        diagnostics=True,
+    )
+
+    expected = eval_poly_derivative(order, x0, coeffs, 3)
+
+    np.testing.assert_allclose(deriv, expected, rtol=1e-8)
+    assert diag["fit_type"] == "trimmed"
+
+
+def test_uncentered_fallback_diagnostics():
+    """Tests that fallback diagnostics use the centered polynomial basis."""
+    config = LocalPolyConfig(
+        center=False,
+        min_samples=9,
+    )
+
+    x0 = 0.7
+    lp = LocalPolynomialDerivative(
+        lambda x: 2.0 + 3.0 * x + 4.0 * x**2,
+        x0,
+        config=config,
+    )
+
+    deriv, diag = lp.differentiate(
+        order=1,
+        degree=2,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, 3.0 + 8.0 * x0)
+    assert diag["fit_type"] == "least_squares"
+    assert diag["max_rel_err_used"] < 1e-10
+    assert diag["center"]
+    assert not config.center
+
+
+def test_default_config_allows_trimmed_fit():
+    """Tests that default sampling permits trimmed polynomial regression."""
+    lp = LocalPolynomialDerivative(np.exp, 0.5)
+
+    deriv, diag = lp.differentiate(
+        order=1,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, np.exp(0.5), rtol=1e-6)
+    assert diag["n_all"] == 8
+    assert diag["ok"]
+    assert diag["fit_type"] == "trimmed"
+
+
+@pytest.mark.parametrize("x0", [1e-5, 1e-3, 0.1, 1.0, 100.0])
+@pytest.mark.parametrize("order", [1, 2, 3])
+@pytest.mark.parametrize("min_samples", [6, 9])
+def test_polynomial_derivatives_across_parameter_scales(
+    x0, order, min_samples,
+):
+    """Tests that polynomial derivatives remain accurate across parameter scales."""
+    config = LocalPolyConfig(min_samples=min_samples)
+
+    lp = LocalPolynomialDerivative(
+        lambda x: (x / x0)**3,
+        x0,
+        config=config,
+    )
+
+    expected = (3.0, 6.0, 6.0)[order - 1] / x0**order
+
+    deriv = lp.differentiate(order=order, degree=3)
+
+    np.testing.assert_allclose(deriv, expected, rtol=1e-8)

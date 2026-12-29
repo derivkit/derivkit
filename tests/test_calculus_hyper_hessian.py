@@ -207,7 +207,7 @@ def test_hyper_hessian_raises_on_nonfinite_component_result():
 
     with pytest.raises(
         FloatingPointError,
-        match="Non-finite values encountered in hyper-Hessian",
+        match="Non-finite values encountered in hyper-Hessian|Sample values must be finite",
     ):
         build_hyper_hessian(
             function=f_nonfinite_hyper_hessian,

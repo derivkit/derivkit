@@ -7,6 +7,7 @@ import numpy as np
 from derivkit.derivatives.local_polynomial_derivative.local_poly_config import (
     LocalPolyConfig,
 )
+from derivkit.utils.validate import ensure_finite
 
 __all__ = [
     "design_matrix",
@@ -88,7 +89,14 @@ def trimmed_polyfit(
             the residual tolerances defined in ``config``. ``False`` means the
             loop stopped due to hitting trimming limits or minimum-sample
             constraints.
+
+    Raises:
+        FloatingPointError: If inputs or the design matrix are non-finite.
     """
+    ensure_finite(x0, msg="x0 must be finite.")
+    ensure_finite(xs, msg="Sample points must be finite.")
+    ensure_finite(ys, msg="Sample values must be finite.")
+
     n_samples, n_comp = ys.shape
     keep = np.ones(n_samples, dtype=bool)
     n_trim = 0
@@ -105,7 +113,14 @@ def trimmed_polyfit(
         y_use = ys[idx]
 
         mat = design_matrix(x0, config, x_use, degree)
-        coeffs, *_ = np.linalg.lstsq(mat, y_use, rcond=None)
+        ensure_finite(mat, msg="Design matrix must be finite.")
+
+        # Normalize columns to prevent numerical rank loss
+        # when polynomial terms have very different magnitudes.
+        scale = np.max(np.abs(mat), axis=0)
+        scale = np.where(scale > 0, scale, 1.0)
+        coeffs, *_ = np.linalg.lstsq(mat / scale, y_use, rcond=None)
+        coeffs /= scale[:, None]
 
         y_fit = mat @ coeffs
         denom = np.maximum(np.abs(y_use), config.tol_abs)
@@ -116,6 +131,12 @@ def trimmed_polyfit(
             last_coeffs = coeffs
             last_keep = keep.copy()
             last_ok = True
+            break
+
+        if n_trim == config.max_trim:
+            last_coeffs = coeffs
+            last_keep = keep.copy()
+            last_ok = False
             break
 
         bad_idx_all = idx[bad_rows]
@@ -170,6 +191,9 @@ def centered_polyfit_least_squares(
               :math:`sum_k a_k (x - x0)^k`.
             - A boolean mask of length ``n_samples`` (all ``True`` here).
             - An array of shape ``(degree+1, n)``.
+
+    Raises:
+        FloatingPointError: If inputs or the design matrix are non-finite.
     """
     xs = np.asarray(xs, dtype=float)
     ys = np.asarray(ys)
@@ -177,10 +201,23 @@ def centered_polyfit_least_squares(
     if ys.ndim == 1:
         ys = ys[:, None]
 
+    ensure_finite(x0, msg="x0 must be finite.")
+    ensure_finite(xs, msg="Sample points must be finite.")
+    ensure_finite(ys, msg="Sample values must be finite.")
+
     t = xs - x0
     vander = np.vander(t, N=degree + 1, increasing=True)  # (n_samples, degree+1)
 
-    coeffs, *_ = np.linalg.lstsq(vander, ys, rcond=None)
+    ensure_finite(vander, msg="Design matrix must be finite.")
+
+    # Normalize columns to prevent numerical rank loss
+    # when polynomial terms have very different magnitudes.
+    scale = np.max(np.abs(vander), axis=0)
+    scale = np.where(scale > 0, scale, 1.0)
+    scaled_vander = vander / scale
+
+    coeffs, *_ = np.linalg.lstsq(scaled_vander, ys, rcond=None)
+    coeffs /= scale[:, None]
     used_mask = np.ones(xs.shape[0], dtype=bool)
 
     y_fit = vander @ coeffs
@@ -191,9 +228,11 @@ def centered_polyfit_least_squares(
 
     sigma2 = np.sum(residuals ** 2, axis=0) / dof  # shape (n_comp,)
 
-    xtx_inv = np.linalg.inv(vander.T @ vander)  # (p, p)
-    diag_xtx_inv = np.diag(xtx_inv)[:, None]  # (p, 1)
+    r = np.linalg.qr(scaled_vander, mode="r")
+    r_inv = np.linalg.solve(r, np.eye(r.shape[0]))
+    diag_xtx_inv = np.sum(r_inv**2, axis=1)[:, None]
 
     coeff_std = np.sqrt(diag_xtx_inv * sigma2[None, :])
+    coeff_std /= scale[:, None]
 
     return coeffs, used_mask, coeff_std

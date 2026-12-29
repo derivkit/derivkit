@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from copy import copy
 from typing import Any, Callable
 
 import numpy as np
@@ -145,7 +146,15 @@ class LocalPolynomialDerivative:
                 coeffs_ls = coeffs_ls[:, None]
 
             # Derivative from trimmed fit
-            deriv_trim = math.factorial(order) * coeffs_trim[order]
+            if self.config.center:
+                deriv_trim = math.factorial(order) * coeffs_trim[order]
+            else:
+                deriv_trim = np.polynomial.polynomial.polyval(
+                    self.x0,
+                    np.polynomial.polynomial.polyder(
+                        coeffs_trim, m=order,
+                    ),
+                )
             # Derivative from LS fit
             deriv_ls = math.factorial(order) * coeffs_ls[order]
 
@@ -169,7 +178,10 @@ class LocalPolynomialDerivative:
         n_comp = coeffs.shape[1]
         factorial = math.factorial(order)
         a_k = coeffs[order]
-        deriv = factorial * a_k
+        if fit_type == "trimmed" and not self.config.center:
+            deriv = deriv_trim
+        else:
+            deriv = factorial * a_k
         deriv_out = float(deriv[0]) if n_comp == 1 else deriv
 
         # Make error output shape match the derivative shape
@@ -180,9 +192,16 @@ class LocalPolynomialDerivative:
             err_out = err_arr
 
         if diagnostics:
+            config = self.config
+            if fit_type == "least_squares" and not config.center:
+                # The LS fallback uses a centered basis. Preserve the
+                # original configuration for subsequent fits.
+                config = copy(config)
+                config.center = True
+
             diag = make_diagnostics(
                 self.x0,
-                self.config,
+                config,
                 xs,
                 ys,
                 used_mask,

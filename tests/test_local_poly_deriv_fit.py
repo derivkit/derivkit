@@ -1,6 +1,7 @@
 """unit tests for local polynomial derivative fitting utilities."""
 
 import numpy as np
+import pytest
 from numpy.testing import assert_allclose
 
 from derivkit.derivatives.local_polynomial_derivative.fit import (
@@ -263,3 +264,69 @@ def test_centered_polyfit_least_squares_std_responds_to_noise():
     assert np.all(std_noisy >= std_clean)
     # And at least one coefficient should have noticeably non-zero std
     assert np.any(std_noisy > 1e-4)
+
+
+def test_trimmed_polyfit_zero_max_trim():
+    """Tests that zero trimming iterations preserve all samples."""
+    xs = np.linspace(-1.0, 1.0, 9)
+    ys = (1.0 + xs**2)[:, None]
+    ys[0, 0] += 10.0
+    ys[-1, 0] -= 10.0
+
+    cfg = DummyConfig(max_trim=0)
+
+    coeffs, used, ok = trimmed_polyfit(
+        0.0, cfg, xs, ys, degree=2,
+    )
+
+    expected = np.array([[1.0], [-16.0 / 3.0], [1.0]])
+
+    assert used.all()
+    assert not ok
+    assert_allclose(coeffs, expected)
+
+
+def test_least_squares_std_matches_reference():
+    """Tests that coefficient uncertainties agree with a fixed reference."""
+    xs = np.linspace(-0.01, 0.01, 12)
+    ys = 1.0 + xs + 0.001 * np.sin(1000.0 * xs)
+    degree = 5
+
+    _, _, std = centered_polyfit_least_squares(
+        0.0, xs, ys, degree,
+    )
+
+    # Reference computed independently using 70-digit arithmetic.
+    expected = np.array([
+        4.838392291297001e-4,
+        1.894729109637094e-1,
+        2.692292801257271e1,
+        6.751951065206637e3,
+        2.620009798304868e5,
+        5.257384167290057e7,
+    ])
+
+    assert_allclose(std[:, 0], expected, rtol=1e-8)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("target", ["x0", "xs", "ys"])
+@pytest.mark.parametrize("trimmed", [True, False])
+def test_polyfit_rejects_nonfinite_inputs(value, target, trimmed):
+    """Tests that polynomial fitting rejects non-finite inputs."""
+    x0 = 0.0
+    xs = np.linspace(-1.0, 1.0, 9)
+    ys = (1.0 + xs**2)[:, None]
+
+    if target == "x0":
+        x0 = value
+    elif target == "xs":
+        xs[0] = value
+    else:
+        ys[0, 0] = value
+
+    with pytest.raises(FloatingPointError, match="must be finite"):
+        if trimmed:
+            trimmed_polyfit(x0, DummyConfig(), xs, ys, degree=2)
+        else:
+            centered_polyfit_least_squares(x0, xs, ys, degree=2)
