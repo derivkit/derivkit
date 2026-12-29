@@ -622,3 +622,41 @@ def test_dali_invalid_configuration_precedes_prior_rejection(kwargs, match):
             logprior=lambda theta: -np.inf,
             **kwargs,
         )
+
+
+@pytest.mark.parametrize("forecast_order", [1, None])
+@pytest.mark.parametrize("with_bias", [False, True])
+def test_dali_order1_matches_fisher_posterior(forecast_order, with_bias):
+    """Tests that first-order DALI recovers the Fisher log posterior."""
+    theta0 = np.array([0.1, -0.2])
+    theta = np.array([0.4, 0.3])
+    fisher = np.array([[2.0, 0.3], [0.3, 1.5]])
+    bias = np.array([0.2, -0.1]) if with_bias else None
+
+    def logprior(theta):
+        return -0.1 * float(theta @ theta)
+
+    d = theta - theta0
+    expected = -0.5 * float(d @ fisher @ d) + logprior(theta)
+    if bias is not None:
+        expected += float(bias @ d)
+
+    actual = build_logposterior_dali(
+        theta,
+        theta0,
+        {1: (fisher,)},
+        forecast_order=forecast_order,
+        bias={1: bias} if with_bias else None,
+        logprior=logprior,
+    )
+
+    reference = build_logposterior_fisher(
+        theta,
+        theta0,
+        fisher,
+        bias=bias,
+        logprior=logprior,
+    )
+
+    assert actual == pytest.approx(expected)
+    assert actual == pytest.approx(reference)

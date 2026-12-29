@@ -859,3 +859,57 @@ def test_dali_sampling_rejects_invalid_configuration(
             bias=bias,
             logprior=logprior,
         )
+
+
+@pytest.mark.parametrize("method", ["importance", "emcee"])
+@pytest.mark.parametrize("forecast_order", [1, None])
+def test_dali_sampling_fisher_only(method, forecast_order):
+    """Tests that Fisher-only DALI sampling recovers the quadratic posterior."""
+    theta0 = np.array([0.1, -0.2])
+    fisher = np.array([[2.0, 0.3], [0.3, 1.5]])
+    bias = np.array([0.2, -0.1])
+    dali = {1: (fisher,)}
+
+    def logprior(theta):
+        return -0.1 * float(theta @ theta)
+
+    kwargs = dict(
+        names=["a", "b"],
+        labels=["a", "b"],
+        forecast_order=forecast_order,
+        bias={1: bias},
+        logprior=logprior,
+        seed=42,
+    )
+
+    if method == "importance":
+        result = dali_to_getdist_importance(
+            theta0, dali, n_samples=500, **kwargs
+        )
+    else:
+        result = dali_to_getdist_emcee(
+            theta0,
+            dali,
+            n_walkers=16,
+            n_steps=100,
+            burn=20,
+            thin=1,
+            **kwargs,
+        )
+
+    assert result.samples.shape[0] > 0
+    assert result.samples.shape[1] == 2
+
+    d = result.samples - theta0
+    expected = (
+        0.5 * np.einsum("ni,ij,nj->n", d, fisher, d)
+        - d @ bias
+        + 0.1 * np.sum(result.samples**2, axis=1)
+    )
+
+    np.testing.assert_allclose(
+        result.loglikes,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
