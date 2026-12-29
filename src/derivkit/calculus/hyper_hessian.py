@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 from itertools import combinations_with_replacement, permutations
 from typing import Any
 
@@ -126,6 +127,8 @@ def build_hyper_hessian(
         inner_workers=inner_workers,
         outer_workers=outer_workers,
         dk_init_kwargs=dk_init_kwargs,
+        use_input_cache=use_input_cache,
+        cache_maxsize=cache_maxsize,
         **dk_diff_kwargs,
     )
 
@@ -141,6 +144,8 @@ def _build_hyper_hessian(
     inner_workers: int | None,
     outer_workers: int,
     dk_init_kwargs: dict[str, Any] | None = None,
+    use_input_cache: bool = True,
+    cache_maxsize: int | None = 4096,
     **dk_diff_kwargs: Any,
 ) -> NDArray[np.float64]:
     """Returns a hyper-Hessian for a scalar- or vector-valued function.
@@ -158,6 +163,8 @@ def _build_hyper_hessian(
         dk_init_kwargs: Optional keyword arguments passed to
             :class:`derivkit.derivative_kit.DerivativeKit` during
             initialization. This can include cache-related settings.
+        use_input_cache: Whether to reuse intermediate derivatives.
+        cache_maxsize: Maximum number of cached intermediate derivatives.
         **dk_diff_kwargs: Additional keyword arguments passed to
             :meth:`derivkit.derivative_kit.DerivativeKit.differentiate`.
 
@@ -175,6 +182,33 @@ def _build_hyper_hessian(
         combinations_with_replacement(range(p), order)
     )
 
+    def evaluate_entry(
+        indices: tuple[int, ...],
+        point: tuple[float, ...],
+    ) -> NDArray[np.float64]:
+        """Evaluate an intermediate derivative at an exact parameter point.
+
+        Args:
+            indices: Parameter indices defining the derivative.
+            point: Parameter values at which to evaluate the derivative.
+
+        Returns:
+            Intermediate derivative value.
+        """
+        return _higher_derivative_entry(
+            function=function,
+            theta0=np.asarray(point, dtype=float),
+            indices=indices,
+            method=method,
+            n_workers=iw,
+            dk_init_kwargs=dk_init_kwargs,
+            dk_diff_kwargs=dk_diff_kwargs,
+            evaluate_entry=evaluate_entry,
+        )
+
+    if use_input_cache:
+        evaluate_entry = lru_cache(maxsize=cache_maxsize)(evaluate_entry)
+
     def entry_worker(*indices: int) -> float | NDArray[np.float64]:
         """Worker to compute one hyper-Hessian entry.
 
@@ -184,15 +218,7 @@ def _build_hyper_hessian(
         Returns:
             Value of the requested derivative of the function at theta0.
         """
-        return _higher_derivative_entry(
-            function=function,
-            theta0=theta,
-            indices=indices,
-            method=method,
-            n_workers=iw,
-            dk_init_kwargs=dk_init_kwargs,
-            dk_diff_kwargs=dk_diff_kwargs,
-        )
+        return evaluate_entry(indices, tuple(theta))
 
     vals = parallel_execute(
         entry_worker,
@@ -221,6 +247,9 @@ def _higher_derivative_entry(
     n_workers: int,
     dk_init_kwargs: dict[str, Any] | None,
     dk_diff_kwargs: dict[str, Any],
+    evaluate_entry: Callable[
+        [tuple[int, ...], tuple[float, ...]], NDArray[np.float64]
+    ] | None = None,
 ) -> NDArray[np.float64]:
     """Computes one entry of a higher-order derivative tensor.
 
@@ -237,6 +266,8 @@ def _higher_derivative_entry(
             initialization.
         dk_diff_kwargs: Additional keyword arguments passed to
             :meth:`derivkit.derivative_kit.DerivativeKit.differentiate`.
+
+        evaluate_entry: Optional shared evaluator for intermediate derivatives.
 
     Returns:
         Value of the requested derivative of the function at ``theta0``.
@@ -276,6 +307,9 @@ def _higher_derivative_entry(
         """
         th = theta0.copy()
         th[outer_index] = float(t)
+
+        if evaluate_entry is not None:
+            return evaluate_entry(inner_indices, tuple(th))
 
         return _higher_derivative_entry(
             function=function,
