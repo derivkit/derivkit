@@ -4,8 +4,8 @@
 
 ### Changed
 
-* Optimized tensor contractions in derivative-based forecasts.
-* Avoided unnecessary coefficient uncertainty calculations in local polynomial derivatives.
+* Optimized tensor contractions in Fisher and DALI forecasts, DALI bias calculations, and Fisher sampling.
+* Avoided unnecessary coefficient uncertainty and derivative error calculations in local polynomial derivatives.
 * Reused successful centered polynomial fits when no samples were removed.
 
 ## v1.5.1
