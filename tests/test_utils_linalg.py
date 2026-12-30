@@ -426,10 +426,8 @@ def test_solve_or_pinv_nonsymmetric_matrix(scale):
 
     result = solve_or_pinv(matrix, vector)
 
-    np.testing.assert_allclose(
-        result,
-        np.linalg.solve(matrix, vector),
-    )
+    assert_allclose(matrix @ result, vector)
+    assert_allclose(result, np.array([-0.8, 1.4]))
 
 
 def test_invert_covariance_pinv_warning_rcond(caplog):
@@ -451,43 +449,43 @@ def test_solve_or_pinv_nonsymmetric_singular_matrix():
 
     result = solve_or_pinv(matrix, vector)
 
-    np.testing.assert_allclose(
-        result,
-        np.linalg.pinv(matrix) @ vector,
-    )
+    assert_allclose(matrix @ result, vector, atol=0.0)
+    assert_allclose(result, np.array([0.2, 0.4]))
 
 
 def test_invert_covariance_nonsymmetric_singular_matrix():
-    """Tests that nonsymmetric covariance inversion preserves both triangles."""
+    """Tests that pseudoinversion accounts for both triangular parts of the matrix."""
     cov = 1e-15 * np.array([
         [1.0, 2.0],
         [0.0, 0.0],
     ])
 
-    np.testing.assert_allclose(
-        invert_covariance(cov),
-        np.linalg.pinv(cov),
-    )
+    expected = 1e15 * np.array([
+        [0.2, 0.0],
+        [0.4, 0.0],
+    ])
+
+    assert_allclose(invert_covariance(cov), expected)
 
 
 def test_invert_covariance_ill_conditioned_full_rank(caplog):
-    """Tests that ill-conditioned full-rank matrices retain exact inversion."""
+    """Tests that ill-conditioning warns without replacing the full-rank inverse."""
     cov = np.diag([1.0, 1e-13])
 
     result = invert_covariance(cov, rcond=1e-12)
 
-    assert_allclose(result, np.linalg.inv(cov))
+    assert_allclose(result, np.diag([1.0, 1e13]))
     assert "ill-conditioned" in caplog.text
     assert "falling back" not in caplog.text
 
 
 def test_invert_covariance_rank_threshold():
-    """Tests that numerical rank deficiency triggers pseudoinversion."""
+    """Tests that pseudoinversion discards numerically singular modes."""
     cov = np.diag([1.0, 1e-18])
 
     result = invert_covariance(cov)
 
-    assert_allclose(result, np.linalg.pinv(cov))
+    assert_allclose(result, np.diag([1.0, 0.0]))
 
 
 def test_solve_or_pinv_approximately_symmetric_matrix(monkeypatch):
