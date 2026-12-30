@@ -73,7 +73,8 @@ def invert_covariance(
 
     prefix = f"[{warn_prefix}] " if warn_prefix else ""
 
-    # Symmetry check (warn only; do not symmetrize)
+    # Approximate symmetry is sufficient for diagnostics, but not for
+    # selecting an algorithm that assumes exact symmetry.
     symmetric = np.allclose(cov, cov.T, rtol=1e-12, atol=1e-12)
     if not symmetric:
         derivkit_logger.warning(
@@ -110,7 +111,8 @@ def invert_covariance(
         except np.linalg.LinAlgError:
             pass  # fall through to pinv
 
-    # Pseudoinverse path — IMPORTANT: hermitian = symmetric flag
+    # Inputs are real-valued, so exact symmetry implies Hermiticity.
+    # Otherwise, use the general SVD-based pseudoinverse.
     derivkit_logger.warning(
         f"{prefix}`cov` inversion failed; "
         "falling back to pseudoinverse "
@@ -185,16 +187,17 @@ def solve_or_pinv(matrix: np.ndarray, vector: np.ndarray, *, rcond: float = 1e-1
     """Solve ``matrix @ x = vector`` with pseudoinverse fallback.
 
     If ``assume_symmetric`` is True (e.g., Fisher matrices), attempt a
-    Cholesky-based solve for symmetric matrices. Otherwise, use a general
-    solve. If the matrix is rank-deficient or the solve fails, emit a warning
-    and fall back to ``np.linalg.pinv(matrix, rcond) @ vector``.
+    Cholesky-based solve for exactly symmetric real matrices. Otherwise,
+    use a general solve without modifying the input matrix. If the matrix
+    is rank-deficient or the solve fails, emit a warning and fall back to
+    ``np.linalg.pinv(matrix, rcond) @ vector``.
 
     Args:
       matrix: Coefficient matrix of shape ``(n, n)``.
       vector: Right-hand side vector or matrix of shape ``(n,)`` or ``(n, k)``.
       rcond: Cutoff for small singular values used by ``np.linalg.pinv``.
-      assume_symmetric: If ``True``, prefer a Cholesky solve
-          (fast path for symmetric positive definite (SPD)/Hermitian).
+      assume_symmetric: If ``True``, prefer a Cholesky solve for exactly
+          symmetric positive definite real matrices.
       warn_context: Short label included in the warning message.
 
     Returns:
@@ -226,7 +229,8 @@ def solve_or_pinv(matrix: np.ndarray, vector: np.ndarray, *, rcond: float = 1e-1
         hermitian = np.array_equal(matrix, matrix.T)
         return (np.linalg.pinv(matrix, rcond=rcond, hermitian=hermitian) @ vector).astype(float, copy=False)
 
-    # Fast path: symmetric/Hermitian or general solve
+    # Cholesky uses only one triangle of the matrix. Use a general
+    # solve for asymmetric inputs, including numerical asymmetries.
     try:
         if assume_symmetric and np.array_equal(matrix, matrix.T):
             l_factor = np.linalg.cholesky(matrix)

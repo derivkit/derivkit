@@ -488,3 +488,26 @@ def test_invert_covariance_rank_threshold():
     result = invert_covariance(cov)
 
     assert_allclose(result, np.linalg.pinv(cov))
+
+
+def test_solve_or_pinv_approximately_symmetric_matrix(monkeypatch):
+    """Tests that numerical asymmetry does not trigger a Cholesky solve."""
+    matrix = np.array([
+        [4.0, 1.0 + 1e-13],
+        [1.0, 2.0],
+    ])
+    vector = np.array([1.0, 2.0])
+    original = matrix.copy()
+
+    assert np.allclose(matrix, matrix.T, rtol=1e-12, atol=1e-12)
+    assert not np.array_equal(matrix, matrix.T)
+
+    def unexpected_cholesky(*args, **kwargs):
+        pytest.fail("Cholesky must not be used for asymmetric matrices.")
+
+    monkeypatch.setattr(np.linalg, "cholesky", unexpected_cholesky)
+
+    result = solve_or_pinv(matrix, vector)
+
+    assert_allclose(matrix @ result, vector, rtol=1e-14, atol=1e-14)
+    np.testing.assert_array_equal(matrix, original)
