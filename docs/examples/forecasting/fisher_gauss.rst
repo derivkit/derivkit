@@ -6,7 +6,7 @@
 ===============================
 
 This section shows how to compute a Gaussian Fisher matrix for models with a
-parameter-dependent mean and, optionally, a parameter-dependent covariance.
+parameter-dependent mean or covariance.
 
 The Gaussian Fisher generalizes the standard Fisher matrix by including
 contributions from derivatives of the covariance matrix when
@@ -201,6 +201,159 @@ This example compares:
    )
 
 
+Covariance-only Fisher
+----------------------
+
+When the model mean is independent of the parameters the Fisher
+matrix reduces to
+
+.. math::
+
+   F_{\alpha\beta}
+   =
+   \frac{1}{2}
+   \mathrm{Tr}\!\left[
+     C^{-1} C_{,\alpha} C^{-1} C_{,\beta}
+   \right].
+
+This case can be computed by setting ``function=None`` and providing
+a callable covariance.
+
+Consider two independent datasets with parameter-dependent covariances
+and parameter-independent means. We compare the constraints obtained
+from the first dataset alone with those obtained by combining both
+datasets.
+
+The combined Fisher matrix is
+
+.. math::
+
+   F_{\mathrm{A+B}} = F_{\mathrm A} + F_{\mathrm B}.
+
+Both covariance matrices are positive definite by construction.
+
+.. doctest:: gaussian_fisher_covariance_only
+
+   >>> import numpy as np
+   >>> from getdist import plots as getdist_plots
+   >>> from derivkit import ForecastKit
+   >>> def cov_a(theta):
+   ...     a, b = theta
+   ...     return np.diag(np.exp([a + 0.5 * b, 0.3 * a + b]))
+   >>> def cov_b(theta):
+   ...     a, b = theta
+   ...     return np.diag(np.exp([a - 0.8 * b, 0.5 * a + b]))
+   >>> theta0 = np.array([0.0, 0.0])
+   >>> fk_a = ForecastKit(function=None, theta0=theta0, cov=cov_a)
+   >>> fk_b = ForecastKit(function=None, theta0=theta0, cov=cov_b)
+   >>> fisher_a, derivatives = fk_a.gaussian_fisher(
+   ...     method="finite",
+   ...     return_derivatives=True,
+   ... )
+   >>> fisher_b = fk_b.gaussian_fisher(method="finite")
+   >>> fisher_combined = fisher_a + fisher_b
+   >>> derivatives["mean"] is None
+   True
+   >>> derivatives["covariance"].shape
+   (2, 2, 2)
+   >>> print(np.round(fisher_combined, 3))
+   [[1.17  0.25 ]
+    [0.25  1.445]]
+   >>> gnd_a = fk_a.getdist_fisher_gaussian(
+   ...     fisher=fisher_a,
+   ...     names=["a", "b"],
+   ...     labels=[r"a", r"b"],
+   ...     label="Dataset A",
+   ... )
+   >>> gnd_combined = fk_a.getdist_fisher_gaussian(
+   ...     fisher=fisher_combined,
+   ...     names=["a", "b"],
+   ...     labels=[r"a", r"b"],
+   ...     label="Datasets A+B",
+   ... )
+   >>> dk_yellow = "#e1af00"
+   >>> dk_red = "#f21901"
+   >>> line_width = 1.5
+   >>> plotter = getdist_plots.get_subplot_plotter(width_inch=3.6)
+   >>> plotter.settings.linewidth_contour = line_width
+   >>> plotter.settings.linewidth = line_width
+   >>> plotter.settings.figure_legend_frame = False
+   >>> plotter.triangle_plot(
+   ...     [gnd_a, gnd_combined],
+   ...     params=["a", "b"],
+   ...     legend_labels=["Dataset A", "Datasets A+B"],
+   ...     legend_ncol=1,
+   ...     filled=[False, False],
+   ...     contour_colors=[dk_yellow, dk_red],
+   ...     contour_lws=[line_width, line_width],
+   ...     contour_ls=["-", "-"],
+   ... )
+
+
+.. plot::
+   :include-source: False
+   :width: 420
+
+   import numpy as np
+   from getdist import plots as getdist_plots
+
+   from derivkit import ForecastKit
+
+   def cov_a(theta):
+       a, b = theta
+       return np.diag(np.exp([a + 0.5 * b, 0.3 * a + b]))
+
+   def cov_b(theta):
+       a, b = theta
+       return np.diag(np.exp([a - 0.8 * b, 0.5 * a + b]))
+
+   theta0 = np.array([0.0, 0.0])
+
+   fk_a = ForecastKit(function=None, theta0=theta0, cov=cov_a)
+   fk_b = ForecastKit(function=None, theta0=theta0, cov=cov_b)
+
+   fisher_a = fk_a.gaussian_fisher(method="finite")
+   fisher_b = fk_b.gaussian_fisher(method="finite")
+   fisher_combined = fisher_a + fisher_b
+
+   gnd_a = fk_a.getdist_fisher_gaussian(
+       fisher=fisher_a,
+       names=["a", "b"],
+       labels=[r"a", r"b"],
+       label="Dataset A",
+   )
+   gnd_combined = fk_a.getdist_fisher_gaussian(
+       fisher=fisher_combined,
+       names=["a", "b"],
+       labels=[r"a", r"b"],
+       label="Datasets A+B",
+   )
+
+   dk_yellow = "#e1af00"
+   dk_red = "#f21901"
+   line_width = 1.5
+
+   plotter = getdist_plots.get_subplot_plotter(width_inch=3.6)
+   plotter.settings.linewidth_contour = line_width
+   plotter.settings.linewidth = line_width
+   plotter.settings.figure_legend_frame = False
+
+   plotter.triangle_plot(
+       [gnd_a, gnd_combined],
+       params=["a", "b"],
+       legend_labels=["Dataset A", "Datasets A+B"],
+       legend_ncol=1,
+       filled=[False, False],
+       contour_colors=[dk_yellow, dk_red],
+       contour_lws=[line_width, line_width],
+       contour_ls=["-", "-"],
+   )
+
+The combined constraints are tighter because the second dataset provides
+additional information through its covariance dependence, despite neither
+dataset having a parameter-dependent mean.
+
+
 Notes
 -----
 
@@ -210,3 +363,9 @@ Notes
 - :meth:`ForecastKit.gaussian_fisher` includes the additional covariance-derivative
   contribution when a parameter-dependent covariance :math:`C(\theta)` is provided.
 
+- For covariance-only inference, use ``function=None`` with a callable
+  covariance.
+
+- With ``return_derivatives=True``, the Gaussian Fisher matrix is returned
+  together with a dictionary containing ``mean`` and ``covariance``
+  derivatives. Missing derivative contributions are represented by ``None``.

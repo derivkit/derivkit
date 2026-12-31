@@ -136,7 +136,7 @@ class ForecastKit:
         Args:
             function: Callable returning the model mean vector :math:`\mu(\theta)`.
                 May be ``None`` if you only plan to use covariance-only workflows
-                (e.g. generalized Fisher with ``term="cov"``). Required for
+                (e.g. :meth:`gaussian_fisher` with a callable covariance). Required for
                 :meth:`fisher`, :meth:`dali`, and :meth:`fisher_bias`.
             theta0: Fiducial parameter values of shape ``(p, )`` where ``p`` is the
                 number of parameters.
@@ -418,14 +418,17 @@ class ForecastKit:
             rcond: Regularization cutoff for pseudoinverse fallback in linear solves.
             symmetrize_dcov: If ``True``, symmetrize each covariance derivative via
                 :math:`\tfrac{1}{2}(C_{,i} + C_{,i}^{\mathsf{T}})`.
-            return_derivatives: If ``True``, return the underlying Jacobian.
+            return_derivatives: If ``True``, return the mean and covariance derivatives.
             **dk_kwargs: Forwarded to the internal derivative calls.
 
         Returns:
             Fisher matrix with shape ``(p, p)`` with ``p`` the number of parameters.
 
-            If ``return_metadata`` is ``True``, return a tuple containing the Fisher
-            matrix as the first element and the Jacobian as the second element.
+            If ``return_derivatives`` is ``True``, return a tuple containing the Fisher
+            matrix and a dictionary with keys ``mean`` and ``covariance``.
+            The value of ``mean`` is ``None`` if no mean function is provided,
+            and the value of ``covariance`` is ``None`` if the covariance
+            is fixed.
         """
         cov_spec = self.cov_fn if self.cov_fn is not None else self.cov0
 

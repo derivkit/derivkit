@@ -7,6 +7,7 @@
 * Support for first-order (Fisher) evaluation of DALI expansions.
 * Exposed `LocalPolyConfig` through the top-level package.
 * Added support for custom local polynomial configurations through `DerivativeKit`, `CalculusKit`, and `ForecastKit`.
+* Documentation example for covariance-only Gaussian Fisher forecasts.
 
 ### Changed
 
@@ -32,6 +33,9 @@
 * Corrected diagnostics for centered least-squares fallback fits.
 * Added validation for non-finite polynomial fitting inputs and design matrices.
 * Added explicit shape validation for derivatives used in forecast tensor contractions.
+* Fixed covariance-only Gaussian Fisher forecasts when no mean function is provided.
+* Fixed Gaussian Fisher derivative returns for fixed covariance, with absent derivative contributions represented by `None`.
+* Improved Gaussian Fisher input validation and corrected API documentation.
 
 
 ## v1.5.1

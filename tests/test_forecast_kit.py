@@ -1624,3 +1624,63 @@ def test_dali_higher_order_smoke(forecast_order):
     for order, tensors in dali.items():
         assert len(tensors) == order
         assert all(np.isfinite(tensor).all() for tensor in tensors)
+
+
+def test_gaussian_fisher_fixed_covariance_derivatives():
+    """Tests that Gaussian Fisher returns derivatives for fixed covariance."""
+    fk = ForecastKit(
+        function=lambda theta: 2.0 * theta,
+        theta0=np.array([0.0]),
+        cov=np.eye(1),
+    )
+
+    fisher, derivatives = fk.gaussian_fisher(
+        method="finite",
+        return_derivatives=True,
+    )
+
+    np.testing.assert_allclose(fisher, [[4.0]])
+    np.testing.assert_allclose(derivatives["mean"], [[2.0]])
+    assert derivatives["covariance"] is None
+
+
+def test_gaussian_fisher_covariance_only():
+    """Tests that Gaussian Fisher supports covariance-only inference."""
+    fk = ForecastKit(
+        function=None,
+        theta0=np.array([0.0]),
+        cov=lambda theta: np.array([[np.exp(theta[0])]]),
+    )
+
+    fisher, derivatives = fk.gaussian_fisher(
+        method="finite",
+        return_derivatives=True,
+    )
+
+    np.testing.assert_allclose(fisher, [[0.5]], rtol=1e-5)
+    np.testing.assert_allclose(
+        derivatives["covariance"],
+        [[[1.0]]],
+        rtol=1e-5,
+    )
+    assert derivatives["mean"] is None
+
+
+def test_gaussian_fisher_matches_standard_fisher():
+    """Tests that Gaussian Fisher reduces to standard Fisher for fixed covariance."""
+    fk = ForecastKit(
+        function=lambda theta: np.array([
+            theta[0] + 2.0 * theta[1],
+            3.0 * theta[0] - theta[1],
+        ]),
+        theta0=np.array([0.1, -0.2]),
+        cov=np.array([
+            [2.0, 0.3],
+            [0.3, 1.0],
+        ]),
+    )
+
+    fisher = fk.fisher(method="finite")
+    gaussian = fk.gaussian_fisher(method="finite")
+
+    np.testing.assert_allclose(gaussian, fisher)

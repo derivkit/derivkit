@@ -24,7 +24,7 @@ def build_gaussian_fisher_matrix(
     theta0: NDArray[np.float64],
     cov: NDArray[np.float64]
         | Callable[[NDArray[np.float64]], NDArray[np.float64]],
-    function: Callable[[NDArray[np.float64]], float | NDArray[np.float64]],
+    function: Callable[[NDArray[np.float64]], float | NDArray[np.float64]] | None,
     *,
     method: str | None = None,
     n_workers: int = 1,
@@ -39,7 +39,7 @@ def build_gaussian_fisher_matrix(
     ]:
     """Computes the Gaussian Fisher matrix.
 
-    This implements the standard Fisher matrix for a Gaussian likelihoods with
+    This implements the standard Fisher matrix for a Gaussian likelihood with
     parameter-dependent mean and covariance (see e.g. Eq. (2) of arXiv:1404.2854).
 
     For Gaussian-distributed data ``d`` with mean ``mu(theta)`` and covariance ``C(theta)``,
@@ -50,6 +50,7 @@ def build_gaussian_fisher_matrix(
     Args:
         function: Callable returning the model mean ``mu(theta)`` as a scalar (only if
             ``n_obs == 1``) or 1D array of observables with shape ``(n_obs,)``.
+            If ``None``, only the covariance contribution is computed.
         cov: Covariance matrix. Provide either a fixed covariance array or
             a callable covariance function. Supported forms are:
 
@@ -60,8 +61,8 @@ def build_gaussian_fisher_matrix(
               matrix ``C(theta)`` evaluated at the parameter vector ``theta``,
               with shape ``(n_obs, n_obs)``.
 
-            The callable form is evaluated at ``theta0`` to determine ``n_obs`` and (unless
-            ``C0`` is provided) to define ``C0 = C(theta0)``.
+            The callable form is evaluated at ``theta0`` to determine ``n_obs``
+            and the fiducial covariance ``C0 = C(theta0)``.
         theta0: Fiducial parameter vector where the Fisher matrix is evaluated.
         method: Derivative method name or alias (e.g., ``"adaptive"``, ``"finite"``).
             If ``None``, the :class:`derivkit.derivative_kit.DerivativeKit` default is used.
@@ -79,10 +80,14 @@ def build_gaussian_fisher_matrix(
 
         If ``return_derivatives`` is ``True``, return a tuple containing the Fisher
         matrix in the first element and a dictionary of the underlying derivatives
-        on the second element.
+        as the second element. The dictionary contains ``mean`` and ``covariance``
+        derivatives. The value of ``mean`` is ``None`` if no mean function
+        is provided, and the value of ``covariance`` is ``None`` if the
+        covariance is fixed.
 
     Raises:
-        ValueError: If ``function(theta0)`` does not match the implied observable dimension.
+        ValueError: If neither a mean function nor a callable covariance is provided,
+            or if the mean and covariance dimensions are inconsistent.
     """
     n_workers = normalize_workers(n_workers)
     theta0 = np.atleast_1d(theta0).astype(np.float64)
@@ -93,27 +98,34 @@ def build_gaussian_fisher_matrix(
     )
     n_observables = int(cov0.shape[0])
 
-    # Validate that function(theta0) matches the
-    # observable dimension implied by cov0.
-    _mu0 = np.asarray(function(theta0), dtype=np.float64)
-    if _mu0.ndim == 0:
-        # Scalar mean is only valid for a single observable.
-        if n_observables != 1:
-            raise ValueError(
-                "function(theta0) returned a scalar, "
-                f"but cov implies n_observables={n_observables}. "
-                "Return a 1D mean vector with length n_observables."
-            )
-
-    elif _mu0.ndim != 1 or _mu0.shape[0] != n_observables:
+    if function is None and cov_fn is None:
         raise ValueError(
-            f"function(theta0) must return shape ({n_observables},); "
-            f"got {_mu0.shape}."
+            "Provide a mean function or a callable covariance."
         )
+
+    if function is not None:
+        # Validate that function(theta0) matches the
+        # observable dimension implied by cov0.
+        _mu0 = np.asarray(function(theta0), dtype=np.float64)
+        if _mu0.ndim == 0:
+            # Scalar mean is only valid for a single observable.
+            if n_observables != 1:
+                raise ValueError(
+                    "function(theta0) returned a scalar, "
+                    f"but cov implies n_observables={n_observables}. "
+                    "Return a 1D mean vector with length n_observables."
+                )
+
+        elif _mu0.ndim != 1 or _mu0.shape[0] != n_observables:
+            raise ValueError(
+                f"function(theta0) must return shape ({n_observables},); "
+                f"got {_mu0.shape}."
+            )
 
     # Term with derivatives of covariance matrices:
     # (1/2) Tr[C^{-1} C_{,i} C^{-1} C_{,j}]
     fisher_cov = np.zeros((n_parameters, n_parameters), dtype=np.float64)
+    dcov = None
     if cov_fn is not None:
 
         def cov_flat_function(th: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -133,7 +145,7 @@ def build_gaussian_fisher_matrix(
         if dcov_flat.shape != expected_shape:
             raise ValueError(
                 f"dcov_flat must have shape {expected_shape}; "
-                "got {dcov_flat.shape}."
+                f"got {dcov_flat.shape}."
             )
 
         dcov = dcov_flat.T.reshape(n_parameters,
@@ -159,34 +171,33 @@ def build_gaussian_fisher_matrix(
 
     # Term with derivatives of model mean functions:
     # mu_{,i}^T C^{-1} mu_{,j}
-    out = get_forecast_tensors(
-        function=function,
-        theta0=theta0,
-        cov=cov0,
-        forecast_order=1,
-        method=method,
-        n_workers=n_workers,
-        return_derivatives=return_derivatives,
-        **dk_kwargs,
-    )
+    fisher_mean = np.zeros_like(fisher_cov)
+    derivatives = None
 
-    if return_derivatives:
-        derivatives = out[1][1] # The jacobian is keyed to index 1 of the derivatives dict
-        d_dict = {"mean": derivatives, "covariance": dcov}
-        out = out[0]
+    if function is not None:
+        out = get_forecast_tensors(
+            function=function,
+            theta0=theta0,
+            cov=cov0,
+            forecast_order=1,
+            method=method,
+            n_workers=n_workers,
+            return_derivatives=return_derivatives,
+            **dk_kwargs,
+        )
 
-    if isinstance(out, dict):
-        # introduced-at-order dict: {1: (F,), ...}
-        fisher_mean = out[1][0]
-    elif isinstance(out, tuple):
-        # single multiplet: (F,)
-        fisher_mean = out[0]
-    else:
-        # already an array-like Fisher matrix
-        fisher_mean = out
+        if return_derivatives:
+            tensors, model_derivatives = out
+            derivatives = model_derivatives[1]
+        else:
+            tensors = out
 
-    fisher_mean = np.asarray(fisher_mean, dtype=np.float64)
+        fisher_mean = tensors[1][0]
 
     fisher = fisher_mean + fisher_cov
-    fisher_sym = 0.5 * (fisher + fisher.T)
-    return fisher_sym if not return_derivatives else (fisher_sym, d_dict)
+    fisher = 0.5 * (fisher + fisher.T)
+
+    if return_derivatives:
+        return fisher, {"mean": derivatives, "covariance": dcov}
+
+    return fisher
