@@ -152,7 +152,10 @@ def build_gaussian_fisher_matrix(
                 assume_symmetric=True,
                 warn_context=f"C^{-1} dC solve (i={i})",
             )
-        fisher_cov = 0.5 * np.einsum("iab,jba->ij", covinv_dcov, covinv_dcov)
+        fisher_cov = 0.5 * np.einsum(
+            "iab,jba->ij", covinv_dcov, covinv_dcov,
+            optimize=True,
+        )
 
     # Term with derivatives of model mean functions:
     # mu_{,i}^T C^{-1} mu_{,j}

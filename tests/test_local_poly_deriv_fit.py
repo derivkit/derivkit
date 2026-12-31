@@ -61,7 +61,8 @@ def test_design_matrix_uncentered_uses_raw_coordinates():
     assert_allclose(mat, expected, atol=0.0, rtol=0.0)
 
 
-def test_centered_polyfit_least_squares_recovers_scalar_polynomial():
+@pytest.mark.parametrize("compute_std", [True, False])
+def test_centered_polyfit_least_squares_recovers_scalar_polynomial(compute_std):
     """Tests that centered_polyfit_least_squares recovers known polynomial coefficients."""
     # y = 2 + 3 (x - x0) - (x - x0)^2
     x0 = 0.5
@@ -71,17 +72,25 @@ def test_centered_polyfit_least_squares_recovers_scalar_polynomial():
     coeff_true = np.array([2.0, 3.0, -1.0])
     ys = coeff_true[0] + coeff_true[1] * t + coeff_true[2] * t**2
 
-    coeffs, used_mask, coeff_std = centered_polyfit_least_squares(x0, xs, ys, degree=2)
+    coeffs, used_mask, coeff_std = centered_polyfit_least_squares(
+        x0, xs, ys, degree=2, compute_std=compute_std,
+    )
+
+    assert used_mask.all()
 
     # Basic checks on coeff_std (shape + non-negative)
-    assert coeff_std.shape == coeffs.shape
-    assert np.all(coeff_std >= 0.0)
+    if compute_std:
+        assert coeff_std.shape == coeffs.shape
+        assert np.all(coeff_std >= 0.0)
+    else:
+        assert coeff_std is None
 
     # One output component -> coeffs[:, 0] should match coeff_true
     assert_allclose(coeffs[:, 0], coeff_true, rtol=1e-12, atol=1e-12)
 
 
-def test_centered_polyfit_least_squares_handles_vector_valued_output():
+@pytest.mark.parametrize("compute_std", [True, False])
+def test_centered_polyfit_least_squares_handles_vector_valued_output(compute_std):
     """Tests that centered_polyfit_least_squares works with multi-component outputs."""
     # Component 0: y = x
     # Component 1: y = x^2
@@ -89,10 +98,17 @@ def test_centered_polyfit_least_squares_handles_vector_valued_output():
     xs = np.linspace(-1.0, 1.0, 9)
     ys = np.column_stack([xs, xs**2])
 
-    coeffs, used_mask, coeff_std = centered_polyfit_least_squares(x0, xs, ys, degree=2)
+    coeffs, used_mask, coeff_std = centered_polyfit_least_squares(
+        x0, xs, ys, degree=2, compute_std=compute_std,
+    )
 
-    assert coeff_std.shape == coeffs.shape
-    assert np.all(coeff_std >= 0.0)
+    assert used_mask.all()
+
+    if compute_std:
+        assert coeff_std.shape == coeffs.shape
+        assert np.all(coeff_std >= 0.0)
+    else:
+        assert coeff_std is None
 
     # In powers of (x - x0) with x0 = 0:
     # y = x         -> [0, 1, 0]

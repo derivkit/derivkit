@@ -99,12 +99,16 @@ def test_polynomial_exact_derivatives(degree, x0):
 
 
 @pytest.mark.parametrize("x0", [-2.0, -0.7, 0.0, 0.5, 1.3, 2.0])
-def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0):
-    """LocalPolynomialDerivative should be accurate on smooth functions."""
+@pytest.mark.parametrize("min_samples", [7, 8, 9])
+@pytest.mark.parametrize("with_error", [True, False])
+def test_smooth_functions_orders_1_to_3(
+    name, f, df2, df3, x0, min_samples, with_error,
+):
+    """Tests that smooth function derivatives are accurate with or without error estimation."""
     config = LocalPolyConfig(
         rel_steps=(0.01, 0.02, 0.04, 0.08),
         max_degree=6,
-        min_samples=8,
+        min_samples=min_samples,
         center=True,
         tol_rel=1e-2,
     )
@@ -119,15 +123,23 @@ def test_smooth_functions_orders_1_to_3(name, f, df2, df3, x0):
 
     lp = LocalPolynomialDerivative(f, float(x0), config=config)
 
-    d1, diag1 = lp.differentiate(order=1, diagnostics=True)
-    d2, diag2 = lp.differentiate(order=2, diagnostics=True)
-    d3, diag3 = lp.differentiate(order=3, diagnostics=True)
-
-    for est, truth, diag, order in [
-        (d1, d1_true, diag1, 1),
-        (d2, d2_true, diag2, 2),
-        (d3, d3_true, diag3, 3),
+    for order, truth in [
+        (1, d1_true),
+        (2, d2_true),
+        (3, d3_true),
     ]:
+        result = lp.differentiate(
+            order=order,
+            return_error=with_error,
+            diagnostics=True,
+        )
+
+        if with_error:
+            est, error, diag = result
+            assert np.all(np.isfinite(error))
+        else:
+            est, diag = result
+
         est = float(est)
         assert np.isfinite(est), f"{name} order {order} @ x0={x0}: non-finite est, diag={diag}"
         err = _rel_err(est, truth)
@@ -333,3 +345,30 @@ def test_polynomial_derivatives_across_parameter_scales(
     deriv = lp.differentiate(order=order, degree=3)
 
     np.testing.assert_allclose(deriv, expected, rtol=1e-8)
+
+
+def test_reuses_successful_untrimmed_fit(monkeypatch):
+    """Tests that a successful centered fit is not repeated."""
+    config = LocalPolyConfig(min_samples=7)
+    lp = LocalPolynomialDerivative(np.exp, 0.5, config=config)
+
+    def unexpected_fit(*args, **kwargs):
+        pytest.fail("Redundant least-squares fit.")
+
+    monkeypatch.setattr(
+        "derivkit.derivatives.local_polynomial_derivative."
+        "local_polynomial_derivative.centered_polyfit_least_squares",
+        unexpected_fit,
+    )
+
+    deriv, error, diag = lp.differentiate(
+        order=1,
+        return_error=True,
+        diagnostics=True,
+    )
+
+    np.testing.assert_allclose(deriv, np.exp(0.5), rtol=1e-6)
+    assert error == 0.0
+    assert diag["ok"]
+    assert diag["fit_type"] == "trimmed"
+    assert diag["n_used"] == diag["n_all"]
