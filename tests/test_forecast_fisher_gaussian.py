@@ -290,3 +290,45 @@ def test_gaussian_fisher_without_parameter_dependence():
             cov=np.eye(1),
             function=None,
         )
+
+
+def test_combined_covariance_only_fisher():
+    """Tests that independent covariance-only Fisher contributions are additive."""
+    def cov_a(theta):
+        a, b = theta
+        return np.diag(np.exp([a + 0.5 * b, 0.3 * a + b]))
+
+    def cov_b(theta):
+        a, b = theta
+        return np.diag(np.exp([a - 0.8 * b, 0.5 * a + b]))
+
+    theta0 = np.zeros(2)
+
+    fisher_a = build_gaussian_fisher_matrix(
+        theta0=theta0,
+        cov=cov_a,
+        function=None,
+        method="finite",
+    )
+    fisher_b = build_gaussian_fisher_matrix(
+        theta0=theta0,
+        cov=cov_b,
+        function=None,
+        method="finite",
+    )
+
+    np.testing.assert_allclose(
+        fisher_a,
+        [[0.545, 0.4], [0.4, 0.625]],
+        rtol=1e-5,
+    )
+    np.testing.assert_allclose(
+        fisher_b,
+        [[0.625, -0.15], [-0.15, 0.82]],
+        rtol=1e-5,
+    )
+    np.testing.assert_allclose(
+        fisher_a + fisher_b,
+        [[1.17, 0.25], [0.25, 1.445]],
+        rtol=1e-5,
+    )

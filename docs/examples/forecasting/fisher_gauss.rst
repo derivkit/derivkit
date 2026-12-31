@@ -6,7 +6,7 @@
 ===============================
 
 This section shows how to compute a Gaussian Fisher matrix for models with a
-parameter-dependent mean and/or covariance.
+parameter-dependent mean or covariance.
 
 The Gaussian Fisher generalizes the standard Fisher matrix by including
 contributions from derivatives of the covariance matrix when
@@ -204,8 +204,8 @@ This example compares:
 Covariance-only Fisher
 ----------------------
 
-When the model mean is independent of the parameters, only the
-covariance-derivative contribution remains:
+When the model mean is independent of the parameters the Fisher
+matrix reduces to
 
 .. math::
 
@@ -256,10 +256,9 @@ Both covariance matrices are positive definite by construction.
    True
    >>> derivatives["covariance"].shape
    (2, 2, 2)
-   >>> np.allclose(fisher_a, [[0.545, 0.4], [0.4, 0.625]])
-   True
-   >>> np.allclose(fisher_combined, [[1.17, 0.25], [0.25, 1.445]])
-   True
+   >>> print(np.round(fisher_combined, 3))
+   [[1.17  0.25 ]
+    [0.25  1.445]]
    >>> gnd_a = fk_a.getdist_fisher_gaussian(
    ...     fisher=fisher_a,
    ...     names=["a", "b"],
@@ -369,4 +368,4 @@ Notes
 
 - With ``return_derivatives=True``, the Gaussian Fisher matrix is returned
   together with a dictionary containing ``mean`` and ``covariance``
-  derivatives. Absent derivative contributions are represented by ``None``.
+  derivatives. Missing derivative contributions are represented by ``None``.

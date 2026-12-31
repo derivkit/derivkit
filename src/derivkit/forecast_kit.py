@@ -418,7 +418,7 @@ class ForecastKit:
             rcond: Regularization cutoff for pseudoinverse fallback in linear solves.
             symmetrize_dcov: If ``True``, symmetrize each covariance derivative via
                 :math:`\tfrac{1}{2}(C_{,i} + C_{,i}^{\mathsf{T}})`.
-            return_derivatives: If ``True``, return the underlying derivatives.
+            return_derivatives: If ``True``, return the mean and covariance derivatives.
             **dk_kwargs: Forwarded to the internal derivative calls.
 
         Returns:
@@ -426,7 +426,9 @@ class ForecastKit:
 
             If ``return_derivatives`` is ``True``, return a tuple containing the Fisher
             matrix and a dictionary with keys ``mean`` and ``covariance``.
-            Derivatives of absent contributions are returned as ``None``.
+            The value of ``mean`` is ``None`` if no mean function is provided,
+            and the value of ``covariance`` is ``None`` if the covariance
+            is fixed.
         """
         cov_spec = self.cov_fn if self.cov_fn is not None else self.cov0
 

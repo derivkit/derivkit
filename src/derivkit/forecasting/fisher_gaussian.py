@@ -81,11 +81,13 @@ def build_gaussian_fisher_matrix(
         If ``return_derivatives`` is ``True``, return a tuple containing the Fisher
         matrix in the first element and a dictionary of the underlying derivatives
         as the second element. The dictionary contains ``mean`` and ``covariance``
-        derivatives, with ``None`` for absent contributions.
+        derivatives. The value of ``mean`` is ``None`` if no mean function
+        is provided, and the value of ``covariance`` is ``None`` if the
+        covariance is fixed.
 
     Raises:
         ValueError: If neither a mean function nor a callable covariance is provided,
-            or if the mean does not match the implied observable dimension.
+            or if the mean and covariance dimensions are inconsistent.
     """
     n_workers = normalize_workers(n_workers)
     theta0 = np.atleast_1d(theta0).astype(np.float64)
