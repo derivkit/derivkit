@@ -6,6 +6,7 @@
 
 * Exposed `LocalPolyConfig` through the top-level package.
 * Added support for custom local polynomial configurations through `DerivativeKit`, `CalculusKit`, and `ForecastKit`.
+* Documentation example for covariance-only Gaussian Fisher forecasts.
 
 ### Changed
 
@@ -22,6 +23,9 @@
 ### Fixed
 
 * Added explicit shape validation for derivatives used in forecast tensor contractions.
+* Fixed covariance-only Gaussian Fisher forecasts when no mean function is provided.
+* Fixed Gaussian Fisher derivative returns for fixed covariance, with absent derivative contributions represented by `None`.
+* Improved Gaussian Fisher input validation and corrected API documentation.
 
 
 ## v1.5.1
