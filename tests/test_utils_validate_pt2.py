@@ -575,3 +575,30 @@ def test_resolve_dali_assembled_multiplet_from_dict_rejects_forecast_order_not_i
 
     with pytest.raises(ValueError, match=r"forecast_order=4 not in DALI dict keys"):
         resolve_dali_assembled_multiplet(theta0, dali, forecast_order=4)
+
+
+def test_dali_shape_structural_validation_without_order():
+    """Tests that structural validation does not require an evaluation order."""
+    theta0 = np.zeros(2)
+    fisher = np.eye(2)
+
+    validate_dali_shape(theta0, (fisher,))
+    validate_dali_shape(theta0, {1: (fisher,)})
+
+
+def test_dali_shape_infers_order_for_bias_validation():
+    """Tests that bias validation infers the highest available order."""
+    theta0 = np.zeros(2)
+    dali = {
+        1: (np.eye(2),),
+        2: (np.zeros((2,) * 3), np.zeros((2,) * 4)),
+    }
+
+    with pytest.raises(ValueError, match="Missing systematic mismatch tensor"):
+        validate_dali_shape(theta0, dali, bias={1: np.zeros(2)})
+
+    validate_dali_shape(
+        theta0,
+        dali,
+        bias={1: np.zeros(2), 2: np.zeros((2, 2))},
+    )

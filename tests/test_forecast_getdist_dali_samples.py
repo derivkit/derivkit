@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from derivkit.forecasting import expansions, getdist_dali_samples
 from derivkit.forecasting.getdist_dali_samples import (
     dali_to_getdist_emcee,
     dali_to_getdist_importance,
@@ -723,4 +724,192 @@ def test_dali_emcee_nongaussian_mean_against_grid():
         np.mean(samples.samples[:, 0]),
         expected_mean,
         atol=0.05,
+    )
+
+
+@pytest.mark.parametrize("method", ["importance", "emcee"])
+@pytest.mark.parametrize("forecast_order", [1, 2, 3, 4, None])
+def test_dali_sampling_validates_once(monkeypatch, method, forecast_order):
+    """Tests that DALI sampling validates once and preserves posterior values."""
+    theta0, dali = _toy_dali_dict(2)
+    dali[2][1][0, 0, 0, 0] = 0.1
+    dali[3][2][1, 1, 1, 1, 1, 1] = 0.2
+
+    dali[4] = tuple(np.zeros((2,) * rank) for rank in range(5, 9))
+    dali[4][3][(0,) * 8] = 0.1
+
+    bias = {
+        1: np.array([0.1, -0.2]),
+        2: 0.05 * np.eye(2),
+        3: np.full((2, 2, 2), 0.01),
+        4: np.full((2, 2, 2, 2), 0.001),
+    }
+
+    def logprior(theta):
+        return -0.1 * float(theta @ theta)
+
+    original = expansions.validate_dali_shape
+    calls = []
+
+    def counted_validation(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(
+        expansions,
+        "validate_dali_shape",
+        counted_validation,
+    )
+    monkeypatch.setattr(
+        getdist_dali_samples,
+        "validate_dali_shape",
+        counted_validation,
+    )
+
+    kwargs = dict(
+        names=["a", "b"],
+        labels=["a", "b"],
+        forecast_order=forecast_order,
+        bias=bias,
+        logprior=logprior,
+        seed=42,
+    )
+
+    if method == "importance":
+        result = dali_to_getdist_importance(
+            theta0, dali, n_samples=500, **kwargs
+        )
+    else:
+        result = dali_to_getdist_emcee(
+            theta0,
+            dali,
+            n_walkers=16,
+            n_steps=100,
+            burn=20,
+            thin=1,
+            **kwargs,
+        )
+
+    assert len(calls) == 1
+
+    expected = np.array([
+        -expansions.build_logposterior_dali(
+            theta,
+            theta0,
+            dali,
+            forecast_order=forecast_order,
+            bias=bias,
+            logprior=logprior,
+        )
+        for theta in result.samples
+    ])
+
+    np.testing.assert_allclose(
+        result.loglikes,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "sampler",
+    [dali_to_getdist_importance, dali_to_getdist_emcee],
+)
+@pytest.mark.parametrize(
+    "forecast_order,bias,error,match",
+    [
+        (0, None, ValueError, "not supported"),
+        (5, None, ValueError, "not supported"),
+        (4, None, ValueError, "Requested forecast order 4 is unavailable"),
+        (2.5, None, TypeError, "must be an integer"),
+        (True, None, TypeError, "must be an integer"),
+        (2, [], TypeError, "bias must be a dictionary"),
+        (2, {}, ValueError, "Missing systematic mismatch tensor of order 1"),
+        (
+            2,
+            {1: np.zeros(2)},
+            ValueError,
+            "Missing systematic mismatch tensor of order 2",
+        ),
+        (
+            2,
+            {1: np.zeros(2), 2: np.zeros(2)},
+            ValueError,
+            "Systematic mismatch tensor of order 2 must have shape",
+        ),
+    ],
+)
+def test_dali_sampling_rejects_invalid_configuration(
+    sampler, forecast_order, bias, error, match
+):
+    """Tests that DALI sampling rejects invalid configurations before evaluation."""
+    theta0, dali = _toy_dali_dict(2)
+
+    def logprior(theta):
+        pytest.fail("Invalid configuration reached posterior evaluation.")
+
+    with pytest.raises(error, match=match):
+        sampler(
+            theta0,
+            dali,
+            names=["a", "b"],
+            labels=["a", "b"],
+            forecast_order=forecast_order,
+            bias=bias,
+            logprior=logprior,
+        )
+
+
+@pytest.mark.parametrize("method", ["importance", "emcee"])
+@pytest.mark.parametrize("forecast_order", [1, None])
+def test_dali_sampling_fisher_only(method, forecast_order):
+    """Tests that Fisher-only DALI sampling recovers the quadratic posterior."""
+    theta0 = np.array([0.1, -0.2])
+    fisher = np.array([[2.0, 0.3], [0.3, 1.5]])
+    bias = np.array([0.2, -0.1])
+    dali = {1: (fisher,)}
+
+    def logprior(theta):
+        return -0.1 * float(theta @ theta)
+
+    kwargs = dict(
+        names=["a", "b"],
+        labels=["a", "b"],
+        forecast_order=forecast_order,
+        bias={1: bias},
+        logprior=logprior,
+        seed=42,
+    )
+
+    if method == "importance":
+        result = dali_to_getdist_importance(
+            theta0, dali, n_samples=500, **kwargs
+        )
+    else:
+        result = dali_to_getdist_emcee(
+            theta0,
+            dali,
+            n_walkers=16,
+            n_steps=100,
+            burn=20,
+            thin=1,
+            **kwargs,
+        )
+
+    assert result.samples.shape[0] > 0
+    assert result.samples.shape[1] == 2
+
+    d = result.samples - theta0
+    expected = (
+        0.5 * np.einsum("ni,ij,nj->n", d, fisher, d)
+        - d @ bias
+        + 0.1 * np.sum(result.samples**2, axis=1)
+    )
+
+    np.testing.assert_allclose(
+        result.loglikes,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
     )

@@ -22,7 +22,12 @@ from derivkit.utils.concurrency import normalize_workers
 from derivkit.utils.linalg import invert_covariance
 from derivkit.utils.tensors import symmetrize_tensor
 from derivkit.utils.types import ArrayLike1D, ArrayLike2D
-from derivkit.utils.validate import validate_covariance_matrix_shape
+from derivkit.utils.validate import (
+    SUPPORTED_FORECAST_ORDERS as _SUPPORTED_FORECAST_ORDERS,
+)
+from derivkit.utils.validate import (
+    validate_covariance_matrix_shape,
+)
 
 __all__ = [
     "SUPPORTED_DERIVATIVE_ORDERS",
@@ -31,16 +36,13 @@ __all__ = [
 ]
 
 
-#:  The supported orders of the DALI expansion.
-#:
-#:  A value of 1 corresponds to the Fisher matrix.
-#:  A value of 2 corresponds to the DALI doublet.
-#:  A value of 3 corresponds to the DALI triplet.
-#:  A value of 4 corresponds to the DALI quadruplet.
-SUPPORTED_FORECAST_ORDERS = (1, 2, 3, 4)
-
 #: Supported derivative orders used in forecasting tensors.
 SUPPORTED_DERIVATIVE_ORDERS = (1, 2, 3, 4)
+
+
+#: Supported forecast orders: 1 (Fisher), 2 (DALI doublet),
+#: 3 (DALI triplet), and 4 (DALI quadruplet).
+SUPPORTED_FORECAST_ORDERS = _SUPPORTED_FORECAST_ORDERS
 
 
 def get_forecast_tensors(

@@ -17,6 +17,7 @@ __all__ = [
     "validate_covariance_matrix_shape",
     "validate_symmetric_psd",
     "validate_fisher_shape",
+    "SUPPORTED_FORECAST_ORDERS",
     "validate_dali_shape",
     "resolve_dali_introduced_multiplet",
     "resolve_dali_assembled_multiplet",
@@ -29,6 +30,14 @@ __all__ = [
     "flatten_matrix_c_order",
     "require_callable",
 ]
+
+#:  The supported orders of the DALI expansion.
+#:
+#:  A value of 1 corresponds to the Fisher matrix.
+#:  A value of 2 corresponds to the DALI doublet.
+#:  A value of 3 corresponds to the DALI triplet.
+#:  A value of 4 corresponds to the DALI quadruplet.
+SUPPORTED_FORECAST_ORDERS = (1, 2, 3, 4)
 
 def is_finite_and_differentiable(
     function: Callable[[float], Any],
@@ -243,6 +252,8 @@ def validate_dali_shape(
     dali: Any,
     *,
     check_finite: bool = False,
+    forecast_order: int | None = None,
+    bias: dict[int, NDArray[np.floating]] | None = None,
 ) -> None:
     """Validates forecast tensor shapes.
 
@@ -270,6 +281,11 @@ def validate_dali_shape(
             - ``tuple[...]`` which is a single multiplet.
 
         check_finite: If ``True``, require all validated arrays to be finite.
+        forecast_order: Optional DALI evaluation order to validate.
+            If neither forecast_order nor bias is provided, only the
+            forecast tensor structure is validated. If bias is provided
+            without an explicit order, the highest available order is used.
+        bias: Optional systematic mismatch tensors to validate.
 
     Raises:
         TypeError: If ``dali`` has an unsupported type, if dict keys are not ints,
@@ -387,7 +403,10 @@ def validate_dali_shape(
             _require_tensor(m[3], idx=3, expected_ndim=8)
             return
 
-        raise ValueError(f"Unsupported forecast order={order}. Expected 1, 2, 3, or 4.")
+        raise ValueError(
+            f"Unsupported forecast order={order}. "
+            f"Supported values: {SUPPORTED_FORECAST_ORDERS}."
+        )
 
     def _validate_tuple_multiplet(m: tuple[Any, ...]) -> None:
         """Validate a single multiplet tuple and infer its forecast order from structure.
@@ -466,10 +485,60 @@ def validate_dali_shape(
 
         for order in keys_sorted:
             _validate_order_multiplet(order, dali[order])
+
+        # Structural validation is sufficient for tensor extraction
+        # and slicing. Evaluation additionally checks order and bias.
+        if forecast_order is not None or bias is not None:
+            chosen = keys_sorted[-1] if forecast_order is None else forecast_order
+
+            if (
+                isinstance(chosen, (bool, np.bool_))
+                or not isinstance(chosen, (int, np.integer))
+            ):
+                raise TypeError(
+                    f"forecast_order must be an integer or None; got {type(chosen)}."
+                )
+
+            if chosen not in SUPPORTED_FORECAST_ORDERS:
+                raise ValueError(
+                    f"forecast_order={chosen} is not supported."
+                    f" Supported values: {SUPPORTED_FORECAST_ORDERS}."
+                )
+
+            if chosen not in dali:
+                raise ValueError(
+                    f"Requested forecast order {chosen} is unavailable. "
+                    f"Available orders: {keys_sorted}."
+                )
+
+            if bias is not None:
+                if not isinstance(bias, dict):
+                    raise TypeError(
+                        "bias must be a dictionary of mismatch tensors."
+                    )
+
+                for n in range(1, chosen + 1):
+                    if n not in bias:
+                        raise ValueError(
+                            f"Missing systematic mismatch tensor of order {n}."
+                        )
+
+                    expected_shape = (p,) * n
+                    if np.shape(bias[n]) != expected_shape:
+                        raise ValueError(
+                            f"Systematic mismatch tensor of order {n} must have "
+                            f"shape {expected_shape}; "
+                            f"got {np.shape(bias[n])}."
+                        )
+
         return
 
     # tuple: single introduced-at-order multiplet
     if isinstance(dali, tuple):
+        if forecast_order is not None or bias is not None:
+            raise TypeError(
+                "DALI evaluation requires forecast tensors in dict form."
+            )
         _validate_tuple_multiplet(dali)
         return
 
@@ -593,7 +662,7 @@ def resolve_dali_assembled_multiplet(
         chosen = available[-1] if forecast_order is None else int(forecast_order)
         if chosen not in dali:
             raise ValueError(f"forecast_order={chosen} not in DALI dict keys {available}.")
-        if chosen not in (1, 2, 3, 4):
+        if chosen not in SUPPORTED_FORECAST_ORDERS:
             raise ValueError(f"forecast_order must be 1, 2, 3, or 4; got {chosen}.")
 
         # Always include Fisher

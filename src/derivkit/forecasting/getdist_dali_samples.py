@@ -25,7 +25,7 @@ import numpy as np
 from getdist import MCSamples
 from numpy.typing import NDArray
 
-from derivkit.forecasting.expansions import build_logposterior_dali
+from derivkit.forecasting.expansions import _evaluate_dali_logposterior
 from derivkit.forecasting.priors_core import build_prior
 from derivkit.forecasting.sampling_utils import (
     apply_parameter_bounds,
@@ -177,12 +177,16 @@ def dali_to_getdist_importance(
         raise TypeError(
             "dali must be the dict form returned by build_dali.")
 
-    validate_dali_shape(fiducial, dali)
+    chosen = len(dali) if forecast_order is None else forecast_order
+
+    validate_dali_shape(
+        fiducial,
+        dali,
+        forecast_order=chosen,
+        bias=bias,
+    )
 
     # Fisher for the Gaussian proposal kernel comes from dali[1]
-    if 1 not in dali.keys():
-        raise ValueError("dali must contain key 1 with dali[1] == (F,).")
-
     fisher_matrix = np.asarray(dali[1][0], dtype=float)
 
     n_params = int(fiducial.size)
@@ -224,12 +228,12 @@ def dali_to_getdist_importance(
 
     target_logpost = np.array(
         [
-            build_logposterior_dali(
+            _evaluate_dali_logposterior(
                 theta,
                 fiducial,
                 dali,
                 bias=bias,
-                forecast_order=forecast_order,
+                chosen=chosen,
                 logprior=logprior_fn,
             )
             for theta in kernel_samples
@@ -356,10 +360,14 @@ def dali_to_getdist_emcee(
         raise TypeError(
             "dali must be the dict form returned by build_dali.")
 
-    validate_dali_shape(fiducial, dali)
+    chosen = len(dali) if forecast_order is None else forecast_order
 
-    if 1 not in dali.keys():
-        raise ValueError("dali must contain key 1 with dali[1] == (F,).")
+    validate_dali_shape(
+        fiducial,
+        dali,
+        forecast_order=chosen,
+        bias=bias,
+    )
 
     fisher_matrix = np.asarray(dali[1][0], dtype=float)
 
@@ -409,11 +417,11 @@ def dali_to_getdist_emcee(
         )
 
     _base_log_prob = partial(
-        build_logposterior_dali,
+        _evaluate_dali_logposterior,
         theta0=fiducial,
         dali=dali,
         bias=bias,
-        forecast_order=forecast_order,
+        chosen=chosen,
         logprior=logprior_fn,
     )
 

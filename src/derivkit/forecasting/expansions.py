@@ -53,10 +53,8 @@ from typing import Any, Callable, Sequence
 import numpy as np
 from numpy.typing import NDArray
 
-from derivkit.forecasting.forecast_core import SUPPORTED_FORECAST_ORDERS
 from derivkit.forecasting.priors_core import build_prior
 from derivkit.utils.tensors import (
-    contract_tensor_with_vector,
     evaluate_tensor_expansion,
 )
 from derivkit.utils.validate import (
@@ -330,6 +328,79 @@ def build_logposterior_fisher(
     return logprior_val - 0.5 * chi2 + source
 
 
+def _contract_dali_tensor(
+    tensor: NDArray[np.floating],
+    left: NDArray[np.floating],
+    right: NDArray[np.floating],
+) -> float:
+    """Contracts a validated DALI tensor with flattened displacement products.
+
+    Tensor shapes are checked before evaluation by ``validate_dali_shape``.
+    The flattened displacement products match the leading and remaining
+    tensor axes, respectively. Validation is not repeated during sampling.
+
+    Args:
+        tensor: Forecast tensor.
+        left: Flattened displacement product for the leading axes.
+        right: Flattened displacement product for the remaining axes.
+
+    Returns:
+        Scalar tensor contraction.
+    """
+    matrix = np.asarray(tensor, dtype=float).reshape(
+        left.size, right.size
+    )
+    return float(left @ (matrix @ right))
+
+
+def _evaluate_dali_chi2(
+    d: NDArray[np.floating],
+    dali: dict[int, tuple[NDArray[np.floating], ...]],
+    chosen: int,
+) -> float:
+    """Evaluates the DALI expansion using validated forecast tensors.
+
+    Args:
+        d: Parameter displacement from the fiducial point.
+        dali: Validated forecast tensors.
+        chosen: Validated forecast order.
+
+    Returns:
+        Scalar delta chi-squared.
+    """
+    fisher = dali[1][0]
+    chi2 = float(d @ fisher @ d)
+
+    if chosen == 1:
+        return chi2
+
+    # Reuse displacement products in the higher-order contractions.
+    q2 = np.outer(d, d).ravel()
+
+    d1, d2 = dali[2]
+    chi2 += _contract_dali_tensor(d1, d, q2)
+    chi2 += 1 / 4 * _contract_dali_tensor(d2, q2, q2)
+
+    if chosen >= 3:
+        q3 = np.outer(q2, d).ravel()
+
+        t1, t2, t3 = dali[3]
+        chi2 += 1 / 3 * _contract_dali_tensor(t1, q2, q2)
+        chi2 += 1 / 6 * _contract_dali_tensor(t2, q2, q3)
+        chi2 += 1 / 36 * _contract_dali_tensor(t3, q3, q3)
+
+    if chosen >= 4:
+        q4 = np.outer(q2, q2).ravel()
+
+        qa1, qa2, qa3, qa4 = dali[4]
+        chi2 += 1 / 12 * _contract_dali_tensor(qa1, q2, q3)
+        chi2 += 1 / 24 * _contract_dali_tensor(qa2, q3, q3)
+        chi2 += 1 / 72 * _contract_dali_tensor(qa3, q3, q4)
+        chi2 += 1 / 576 * _contract_dali_tensor(qa4, q4, q4)
+
+    return float(chi2)
+
+
 def build_delta_chi2_dali(
     theta: NDArray[np.floating],
     theta0: NDArray[np.floating],
@@ -351,6 +422,7 @@ def build_delta_chi2_dali(
 
     The evaluated quantity is:
 
+    - order 1: ``d.T @ F @ d``
     - order 2: ``d.T @ F @ d + D1[d^3] + (1/4) D2[d^4]``
     - order 3: order 2 plus ``(1/3) T1[d^4] + (1/6) T2[d^5] + (1/36) T3[d^6]``
     - order 4: order 3 plus ``(1/12) Qa1[d^5] + (1/24) Qa2[d^6]``
@@ -361,7 +433,7 @@ def build_delta_chi2_dali(
         theta0: Expansion point (fiducial parameters).
         dali: Forecast tensors as a dict.
         forecast_order: Maximum order to include. If ``None``, uses the highest key in
-            ``dali`` and requires it to be at least 2.
+            ``dali``. Order 1 corresponds to the Fisher approximation.
 
     Returns:
         Scalar ``delta_chi2``.
@@ -377,72 +449,60 @@ def build_delta_chi2_dali(
         raise ValueError(
             f"theta and theta0 must have the same shape; got {theta.shape} and {theta0.shape}.")
 
-    # DALI evaluation requires the dict form (needs Fisher inside dali[1]).
+    # DALI evaluation requires a dictionary of forecast multiplets.
     if not isinstance(dali, dict):
         raise TypeError(
             "build_delta_chi2_dali expects the dict form from get_forecast_tensors "
-            "(needs dali[1]=(F,) plus higher-order tensors)."
+            "(starting with the Fisher multiplet)."
         )
 
-    validate_dali_shape(theta0, dali)
+    chosen = len(dali) if forecast_order is None else forecast_order
 
-    # Choose order
-    if forecast_order is None:
-        chosen = max(dali.keys())
-    else:
-        if isinstance(forecast_order, (bool, np.bool_)) or not isinstance(
-                forecast_order, (int, np.integer)
-        ):
-            raise TypeError(
-                f"forecast_order must be an integer or None; got {type(forecast_order)}."
-            )
-        chosen = int(forecast_order)
+    validate_dali_shape(theta0, dali, forecast_order=chosen)
 
-    if chosen not in SUPPORTED_FORECAST_ORDERS:
-        raise ValueError(
-            f"forecast_order={chosen} is not supported."
-            f" Supported values: {SUPPORTED_FORECAST_ORDERS}."
-        )
+    return _evaluate_dali_chi2(theta - theta0, dali, chosen)
 
-    if chosen < 2:
-        raise ValueError(
-            "build_delta_chi2_dali requires forecast_order >= 2. "
-            "Use your Fisher delta-chi2 function for forecast_order=1."
-        )
 
-    # Require the needed keys exist
-    if 1 not in dali or 2 not in dali:
-        raise ValueError(
-            "dali must contain keys 1 and 2 (Fisher + doublet tensors).")
-    if chosen >= 3 and 3 not in dali:
-        raise ValueError(
-            "forecast_order=3 requires dali to contain key 3 (triplet tensors).")
-    if chosen >= 4 and 4 not in dali:
-        raise ValueError(
-            "forecast_order=4 requires dali to contain key 4 (quadruplet tensors).")
+def _evaluate_dali_logposterior(
+    theta: NDArray[np.floating],
+    theta0: NDArray[np.floating],
+    dali: dict[int, tuple[NDArray[np.floating], ...]],
+    *,
+    bias: dict[int, NDArray[np.floating]] | None,
+    chosen: int,
+    logprior: Callable[[NDArray[np.floating]], float] | None,
+) -> float:
+    """Evaluates the DALI log posterior using validated inputs.
+
+    Args:
+        theta: Evaluation point in parameter space.
+        theta0: Fiducial parameter vector.
+        dali: Validated forecast tensors.
+        bias: Validated systematic mismatch tensors.
+        chosen: Validated forecast order.
+        logprior: Resolved log-prior callable.
+
+    Returns:
+        Scalar log posterior.
+    """
+    logprior_val = 0.0
+    if logprior is not None:
+        logprior_val = float(logprior(theta))
+        if not np.isfinite(logprior_val):
+            return -np.inf
 
     d = theta - theta0
-    fisher = dali[1][0]
-    chi2 = float(d @ fisher @ d)
+    chi2 = _evaluate_dali_chi2(d, dali, chosen)
 
-    d1, d2 = dali[2]
-    chi2 += contract_tensor_with_vector(d1, d, 3)
-    chi2 += 1 / 4 * contract_tensor_with_vector(d2, d, 4)
+    source = 0.0
+    if bias is not None:
+        source = evaluate_tensor_expansion(
+            bias,
+            d,
+            max_order=chosen,
+        )
 
-    if chosen >= 3:
-        t1, t2, t3 = dali[3]
-        chi2 += 1 / 3 * contract_tensor_with_vector(t1, d, 4)
-        chi2 += 1 / 6 * contract_tensor_with_vector(t2, d, 5)
-        chi2 += 1 / 36 * contract_tensor_with_vector(t3, d, 6)
-
-    if chosen >= 4:
-        qa1, qa2, qa3, qa4 = dali[4]
-        chi2 += 1 / 12 * contract_tensor_with_vector(qa1, d, 5)
-        chi2 += 1 / 24 * contract_tensor_with_vector(qa2, d, 6)
-        chi2 += 1 / 72 * contract_tensor_with_vector(qa3, d, 7)
-        chi2 += 1 / 576 * contract_tensor_with_vector(qa4, d, 8)
-
-    return float(chi2)
+    return float(logprior_val - 0.5 * chi2 + source)
 
 
 def build_logposterior_dali(
@@ -461,7 +521,7 @@ def build_logposterior_dali(
     The log posterior combines the prior, the DALI likelihood expansion,
     and an optional systematic mismatch contribution.
 
-    The DALI contribution is evaluated using :func:`build_delta_chi2_dali`.
+    The DALI contribution uses the same expansion as :func:`build_delta_chi2_dali`.
     When ``bias`` is provided, the mismatch tensors are contracted with
     the parameter displacement and weighted by the factorial of their order.
 
@@ -500,44 +560,26 @@ def build_logposterior_dali(
             "build_logposterior_dali expects the dict form from get_forecast_tensors."
         )
 
-    validate_dali_shape(theta0, dali)
+    chosen = len(dali) if forecast_order is None else forecast_order
+
+    validate_dali_shape(
+        theta0,
+        dali,
+        forecast_order=chosen,
+        bias=bias,
+    )
 
     logprior_fn = _resolve_logprior(
-        prior_terms=prior_terms, prior_bounds=prior_bounds, logprior=logprior
-    )
-    logprior_val = 0.0
-    if logprior_fn is not None:
-        logprior_val = float(logprior_fn(theta))
-        if not np.isfinite(logprior_val):
-            return -np.inf
-
-    chi2 = build_delta_chi2_dali(
-        theta, theta0, dali,
-        forecast_order=forecast_order,
+        prior_terms=prior_terms,
+        prior_bounds=prior_bounds,
+        logprior=logprior,
     )
 
-    source = 0.0
-    if bias is not None:
-        if not isinstance(bias, dict):
-            raise TypeError("bias must be a dictionary of mismatch tensors.")
-
-        order = max(dali.keys()) if forecast_order is None else int(forecast_order)
-
-        for n in range(1, order + 1):
-            if n not in bias:
-                raise ValueError(f"bias must contain tensor order {n}.")
-
-            expected_shape = (theta0.size,) * n
-            if np.shape(bias[n]) != expected_shape:
-                raise ValueError(
-                    f"bias[{n}] must have shape {expected_shape}; "
-                    f"got {np.shape(bias[n])}."
-                )
-
-        source = evaluate_tensor_expansion(
-            bias,
-            theta - theta0,
-            max_order=order,
-        )
-
-    return logprior_val - 0.5 * chi2 + source
+    return _evaluate_dali_logposterior(
+        theta,
+        theta0,
+        dali,
+        bias=bias,
+        chosen=chosen,
+        logprior=logprior_fn,
+    )

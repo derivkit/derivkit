@@ -386,15 +386,27 @@ def test_delta_chi2_dali_order3_matches_formula() -> None:
     assert got == pytest.approx(expected)
 
 
-def test_delta_chi2_dali_rejects_forecast_order_1() -> None:
-    """Tests that build_delta_chi2_dali rejects forecast_order=1."""
-    p = 2
-    theta0 = np.zeros(p)
-    theta = np.ones(p)
-    dali = _toy_dali_doublet(p)
+@pytest.mark.parametrize("forecast_order", [1, None])
+@pytest.mark.parametrize("include_doublet", [False, True])
+def test_delta_chi2_dali_order1_matches_fisher(
+    forecast_order, include_doublet
+):
+    """Tests that order-1 DALI evaluation recovers the Fisher approximation."""
+    theta0 = np.array([0.1, -0.2])
+    theta = np.array([0.4, 0.3])
+    dali = _toy_dali_doublet(2)
 
-    with pytest.raises(ValueError, match="requires forecast_order >= 2"):
-        build_delta_chi2_dali(theta, theta0, dali, forecast_order=1)
+    if not include_doublet:
+        dali = {1: dali[1]}
+    elif forecast_order is None:
+        dali = {1: dali[1], 2: tuple(np.zeros_like(t) for t in dali[2])}
+
+    d = theta - theta0
+    expected = float(d @ dali[1][0] @ d)
+
+    assert build_delta_chi2_dali(
+        theta, theta0, dali, forecast_order=forecast_order
+    ) == pytest.approx(expected)
 
 
 def test_delta_chi2_dali_rejects_missing_required_keys() -> None:
@@ -404,7 +416,7 @@ def test_delta_chi2_dali_rejects_missing_required_keys() -> None:
     theta = np.ones(p)
     f = _spd_fisher(p, seed=0)
 
-    with pytest.raises(ValueError, match="must contain keys 1 and 2"):
+    with pytest.raises(ValueError, match="Requested forecast order 2 is unavailable"):
         build_delta_chi2_dali(theta, theta0, {1: (f,)}, forecast_order=2)
 
 
@@ -509,3 +521,195 @@ def test_delta_chi2_dali_order4_matches_formula() -> None:
     )
 
     assert np.isclose(got, expected)
+
+
+@pytest.mark.parametrize("forecast_order", [2, 3, 4])
+@pytest.mark.parametrize("p", [2, 5])
+@pytest.mark.parametrize("layout", ["C", "F", "strided"])
+def test_delta_chi2_dali_dense_tensors(forecast_order, p, layout):
+    """Tests that DALI contractions match einsum for contiguous and strided tensors."""
+    rng = np.random.default_rng(42)
+    theta0 = rng.normal(size=p)
+    fisher = _spd_fisher(p)
+
+    coefficients = {
+        2: (1.0, 1 / 4),
+        3: (1 / 3, 1 / 6, 1 / 36),
+        4: (1 / 12, 1 / 24, 1 / 72, 1 / 576),
+    }
+
+    # Populate every higher-order multiplet with nonzero random tensors.
+    dali = {1: (fisher,)}
+
+    for order in range(2, forecast_order + 1):
+        tensors = []
+
+        for rank in range(order + 1, 2 * order + 1):
+            shape = (p,) * rank
+
+            if layout == "strided":
+                tensor = rng.normal(
+                    size=(2 * p,) + shape[1:]
+                )[::2]
+            else:
+                tensor = np.array(
+                    rng.normal(size=shape), order=layout
+                )
+
+            if layout == "C":
+                assert tensor.flags.c_contiguous
+            elif layout == "F":
+                assert tensor.flags.f_contiguous
+            else:
+                assert not tensor.flags.c_contiguous
+                assert not tensor.flags.f_contiguous
+
+            tensors.append(tensor)
+
+        dali[order] = tuple(tensors)
+
+    for scale in (0.0, 0.01, 0.1, 1.0):
+        theta = theta0 + rng.normal(scale=scale, size=p)
+        d = theta - theta0
+        expected = float(d @ fisher @ d)
+
+        for order in range(2, forecast_order + 1):
+            for coefficient, tensor in zip(
+                coefficients[order], dali[order]
+            ):
+                rank = tensor.ndim
+                operands = [tensor, list(range(rank))]
+
+                for axis in range(rank):
+                    operands.extend([d, [axis]])
+
+                expected += coefficient * np.einsum(
+                    *operands, []
+                )
+
+        actual = build_delta_chi2_dali(
+            theta, theta0, dali,
+            forecast_order=forecast_order,
+        )
+
+        np.testing.assert_allclose(
+            actual, expected, rtol=1e-10, atol=1e-12
+        )
+
+
+@pytest.mark.parametrize(
+    "evaluator",
+    [build_delta_chi2_dali, build_logposterior_dali],
+)
+def test_dali_automatic_order_rejects_invalid_keys(evaluator):
+    """Tests that automatic order selection rejects malformed dictionary keys."""
+    theta0 = np.zeros(2)
+    dali = _toy_dali_doublet(2)
+    dali["invalid"] = ()
+
+    with pytest.raises(TypeError, match="dict keys must be int"):
+        evaluator(theta0, theta0, dali, forecast_order=None)
+
+
+@pytest.mark.parametrize(
+    "kwargs,match",
+    [
+        ({"forecast_order": 0}, "not supported"),
+        ({"bias": {}}, "Missing systematic mismatch tensor of order 1"),
+    ],
+)
+def test_dali_invalid_configuration_precedes_prior_rejection(kwargs, match):
+    """Tests that invalid DALI configurations raise before prior rejection."""
+    theta0 = np.zeros(2)
+    dali = _toy_dali_doublet(2)
+
+    with pytest.raises(ValueError, match=match):
+        build_logposterior_dali(
+            theta0,
+            theta0,
+            dali,
+            logprior=lambda theta: -np.inf,
+            **kwargs,
+        )
+
+
+@pytest.mark.parametrize("forecast_order", [1, None])
+@pytest.mark.parametrize("with_bias", [False, True])
+def test_dali_order1_matches_fisher_posterior(forecast_order, with_bias):
+    """Tests that first-order DALI recovers the Fisher log posterior."""
+    theta0 = np.array([0.1, -0.2])
+    theta = np.array([0.4, 0.3])
+    fisher = np.array([[2.0, 0.3], [0.3, 1.5]])
+    bias = np.array([0.2, -0.1]) if with_bias else None
+
+    def logprior(theta):
+        return -0.1 * float(theta @ theta)
+
+    d = theta - theta0
+    expected = -0.5 * float(d @ fisher @ d) + logprior(theta)
+    if bias is not None:
+        expected += float(bias @ d)
+
+    actual = build_logposterior_dali(
+        theta,
+        theta0,
+        {1: (fisher,)},
+        forecast_order=forecast_order,
+        bias={1: bias} if with_bias else None,
+        logprior=logprior,
+    )
+
+    reference = build_logposterior_fisher(
+        theta,
+        theta0,
+        fisher,
+        bias=bias,
+        logprior=logprior,
+    )
+
+    assert actual == pytest.approx(expected)
+    assert actual == pytest.approx(reference)
+
+
+@pytest.mark.parametrize(
+    "order,index,coefficient",
+    [
+        (2, 0, 1.0),
+        (2, 1, 1 / 4),
+        (3, 0, 1 / 3),
+        (3, 1, 1 / 6),
+        (3, 2, 1 / 36),
+        (4, 0, 1 / 12),
+        (4, 1, 1 / 24),
+        (4, 2, 1 / 72),
+        (4, 3, 1 / 576),
+    ],
+)
+def test_dali_individual_tensor_contribution(order, index, coefficient):
+    """Tests that each higher-order DALI tensor has the correct contribution."""
+    rng = np.random.default_rng(42)
+    p = 2
+    theta0 = np.zeros(p)
+    d = np.array([0.4, -0.7])
+
+    dali = {1: (np.zeros((p, p)),)}
+
+    for n in range(2, order + 1):
+        dali[n] = tuple(
+            np.zeros((p,) * rank)
+            for rank in range(n + 1, 2 * n + 1)
+        )
+
+    tensor = dali[order][index]
+    tensor[...] = rng.normal(size=tensor.shape)
+
+    expected = coefficient * sum(
+        tensor[indices] * np.prod(d[list(indices)])
+        for indices in np.ndindex(tensor.shape)
+    )
+
+    actual = build_delta_chi2_dali(
+        d, theta0, dali, forecast_order=order
+    )
+
+    assert actual == pytest.approx(expected, rel=1e-12, abs=1e-12)
