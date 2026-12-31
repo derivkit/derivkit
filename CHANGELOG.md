@@ -7,6 +7,16 @@
 * Optimized tensor contractions in Fisher and DALI forecasts, DALI bias calculations, and Fisher sampling.
 * Avoided unnecessary coefficient uncertainty and derivative error calculations in local polynomial derivatives.
 * Reused successful centered polynomial fits when no samples were removed.
+* Improved local polynomial regression stability through basis normalization and QR-based coefficient uncertainty estimation.
+* Changed the default minimum sample count from 9 to 8 to match the default sampling grid.
+
+### Fixed
+
+* Corrected local polynomial trimming when the maximum number of removed samples is reached.
+* Corrected derivative evaluation for uncentered polynomial fits.
+* Corrected diagnostics for centered least-squares fallback fits.
+* Added validation for non-finite polynomial fitting inputs and design matrices.
+
 
 ## v1.5.1
 
