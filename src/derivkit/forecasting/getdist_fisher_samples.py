@@ -26,9 +26,10 @@ from numpy.typing import NDArray
 
 from derivkit.forecasting.priors_core import build_prior
 from derivkit.forecasting.sampling_utils import (
+    _sample_from_cholesky,
     apply_parameter_bounds,
     fisher_to_cov,
-    kernel_samples_from_fisher,
+    stabilized_cholesky,
 )
 from derivkit.utils.validate import validate_fisher_shape
 
@@ -205,18 +206,20 @@ def fisher_to_getdist_samples(
             "via (`prior_terms`/`prior_bounds`)."
         )
 
-    sample_mean = theta0
     if bias is not None:
         bias = np.asarray(bias, dtype=float)
         if bias.shape != theta0.shape:
             raise ValueError(f"bias must have shape {theta0.shape}; got {bias.shape}.")
-        sample_mean = theta0 + fisher_to_cov(fisher) @ bias
 
-    samples = kernel_samples_from_fisher(
+    covariance = fisher_to_cov(fisher)
+    sample_mean = theta0 if bias is None else theta0 + covariance @ bias
+    kernel_cov = float(kernel_scale)**2 * covariance
+    chol_lower = stabilized_cholesky(kernel_cov)
+
+    samples = _sample_from_cholesky(
         sample_mean,
-        fisher,
+        chol_lower,
         n_samples=n_samples,
-        kernel_scale=float(kernel_scale),
         seed=seed,
     )
 
@@ -224,14 +227,13 @@ def fisher_to_getdist_samples(
     if samples.shape[0] == 0:
         raise RuntimeError("All samples rejected by hard bounds (no samples left).")
 
-    delta = samples - theta0[None, :]
-    theta_quad = np.einsum(
-        "ni,ij,nj->n", delta, fisher, delta,
-        optimize=True,
-    ).astype(float, copy=False)
-
     loglikes: NDArray[np.floating] | None = None
     if store_loglikes:
+        delta = samples - theta0[None, :]
+        theta_quad = np.einsum(
+            "ni,ij,nj->n", delta, fisher, delta,
+            optimize=True,
+        ).astype(float, copy=False)
         logprior_fn: Callable[[NDArray[np.floating]], float] | None = None
         if logprior is not None:
             logprior_fn = logprior

@@ -12,6 +12,17 @@
 * Optimized tensor contractions in Fisher and DALI forecasts, DALI bias calculations, and Fisher sampling.
 * Avoided unnecessary coefficient uncertainty and derivative error calculations in local polynomial derivatives.
 * Reused successful centered polynomial fits when no samples were removed.
+* Reused intermediate higher-order derivatives within hyper-Hessian calculations.
+* Reused covariance-weighted derivatives in forecast tensor contractions.
+* Reduced redundant linear solves in Gauss–Richardson extrapolation.
+* Reused unit-step finite-difference stencil coefficients.
+* Reused covariance matrices and Cholesky factorizations in Fisher sampling and walker initialization.
+* Avoided unnecessary quadratic likelihood calculations when loglikes are not requested.
+
+### Fixed
+
+* Added explicit shape validation for derivatives used in forecast tensor contractions.
+
 
 ## v1.5.1
 

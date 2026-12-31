@@ -162,18 +162,7 @@ def get_forecast_tensors(
     if derivatives is None:
         derivatives = {}
 
-    contractions = {
-        1: {1: "ia,ij,jb->ab"},
-        2: {1: "iab,ij,jc->abc",
-            2: "iab,ij,jcd->abcd"},
-        3: {1: "iabc,ij,jd->abcd",
-            2: "iabc,ij,jde->abcde",
-            3: "iabc,ij,jdef->abcdef"},
-        4: {1: "iabcd,ij,je->abcde",
-            2: "iabcd,ij,jef->abcdef",
-            3: "iabcd,ij,jefg->abcdefg",
-            4: "iabcd,ij,jefgh->abcdefgh"},
-    }
+    weighted_derivatives = {}
 
     for order1 in range(1, 1 + forecast_order):
         if order1 not in derivatives:
@@ -187,14 +176,28 @@ def get_forecast_tensors(
                 **dk_kwargs,
             )
 
+        derivative = derivatives[order1]
+        expected_shape = (n_observables,) + (theta0_arr.size,) * order1
+        if derivative.shape != expected_shape:
+            raise ValueError(
+                f"Derivative of order {order1} has shape "
+                f"{derivative.shape}; expected {expected_shape}."
+            )
+
+        # Flatten only the parameter axes in C order, preserving their
+        # index ordering when restoring the contracted tensor shape.
+        flattened = derivative.reshape(n_observables, -1)
+
+        weighted_derivatives[order1] = invcov @ flattened
+
         tensors_at_order: list[NDArray[np.float64]] = []
-        for order2 in contractions[order1]:
-            dali_tensor = np.einsum(
-                contractions[order1][order2],
-                derivatives[order1],
-                invcov,
-                derivatives[order2],
-                optimize=True,
+        for order2 in range(1, order1 + 1):
+            dali_tensor = (
+                flattened.T
+                @ weighted_derivatives[order2]
+            ).reshape(
+                derivative.shape[1:]
+                + derivatives[order2].shape[1:]
             ).astype(np.float64, copy=False)
             if symmetrize_dali:
                 dali_tensor = symmetrize_tensor(dali_tensor)

@@ -115,6 +115,31 @@ def stabilized_cholesky(cov: NDArray[np.floating]) -> NDArray[np.float64]:
     return cholesky_factor
 
 
+def _sample_from_cholesky(
+    mean: NDArray[np.float64],
+    chol_lower: NDArray[np.float64],
+    *,
+    n_samples: int,
+    seed: int | None,
+) -> NDArray[np.float64]:
+    """Draw Gaussian samples using a precomputed Cholesky factor.
+
+    Args:
+        mean: Gaussian mean vector.
+        chol_lower: Lower-triangular covariance factor.
+        n_samples: Number of samples to draw.
+        seed: Optional random seed.
+
+    Returns:
+        Gaussian samples of shape (n_samples, n_params).
+    """
+    rng = np.random.default_rng(seed)
+    standard_normals = rng.standard_normal(
+        (int(n_samples), mean.size)
+    )
+    return mean[None, :] + (chol_lower @ standard_normals.T).T
+
+
 def kernel_samples_from_fisher(
     theta0: NDArray[np.floating],
     fisher: NDArray[np.floating],
@@ -147,8 +172,6 @@ def kernel_samples_from_fisher(
     Returns:
         Array of samples with shape ``(n_samples, p)``.
     """
-    rng = np.random.default_rng(seed)
-
     theta0_vec = np.asarray(theta0, dtype=float)
     fisher_matrix = np.asarray(fisher, dtype=float)
     validate_fisher_shape(theta0_vec, fisher_matrix)
@@ -156,12 +179,9 @@ def kernel_samples_from_fisher(
     kernel_cov = kernel_cov_from_fisher(fisher_matrix, kernel_scale=float(kernel_scale))
     chol_lower = stabilized_cholesky(kernel_cov)
 
-    n_params = theta0_vec.size
-    standard_normals = rng.standard_normal((int(n_samples), n_params))
-
-    kernel_mean = theta0_vec[None, :]
-    noise = (chol_lower @ standard_normals.T).T
-    return kernel_mean + noise
+    return _sample_from_cholesky(
+        theta0_vec, chol_lower, n_samples=n_samples, seed=seed
+    )
 
 
 def apply_parameter_bounds(
@@ -332,6 +352,11 @@ def init_walkers_from_fisher(
             theta0, fisher, n_samples=int(n_walkers), kernel_scale=float(init_scale), seed=seed
         )
 
+    kernel_cov = kernel_cov_from_fisher(
+        fisher, kernel_scale=float(init_scale)
+    )
+    chol_lower = stabilized_cholesky(kernel_cov)
+
     out: list[np.ndarray] = []
     need = int(n_walkers)
     tries = 0
@@ -343,11 +368,10 @@ def init_walkers_from_fisher(
                 "Try increasing init_scale or relaxing sampler_bounds."
             )
 
-        draw = kernel_samples_from_fisher(
+        draw = _sample_from_cholesky(
             theta0,
-            fisher,
+            chol_lower,
             n_samples=max(need, int(n_walkers)),
-            kernel_scale=float(init_scale),
             seed=None if seed is None else seed + tries
         )
         draw = apply_parameter_bounds(draw, sampler_bounds)

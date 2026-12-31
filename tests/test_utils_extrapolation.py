@@ -210,3 +210,36 @@ def test_gauss_richardson_extrapolate_raises_on_nonpositive_h():
 
     with pytest.raises(ValueError):
         gauss_richardson_extrapolate(base_values, h_values=h_values, p=2)
+
+
+@pytest.mark.parametrize("shape", [(), (1,), (10,), (3, 4)])
+def test_gauss_richardson_batched_solve(shape):
+    """Tests that batched extrapolation agrees with componentwise evaluation."""
+    rng = np.random.default_rng(42)
+    h = np.geomspace(0.1, 0.001, 8)
+
+    baseline = rng.normal(size=shape)
+    response = rng.normal(size=shape)
+    values = np.asarray([
+        baseline + step**2 * response
+        for step in h
+    ])
+
+    mean, error = gauss_richardson_extrapolate(values, h, p=2)
+
+    flat = values.reshape(h.size, -1)
+    reference = [
+        gauss_richardson_extrapolate(col, h, p=2)
+        for col in flat.T
+    ]
+
+    expected_mean, expected_error = np.asarray(reference).T
+
+    np.testing.assert_allclose(
+        mean, expected_mean.reshape(shape),
+        rtol=1e-10, atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        error, expected_error.reshape(shape),
+        rtol=1e-8, atol=1e-12,
+    )

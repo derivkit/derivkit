@@ -130,6 +130,14 @@ def _finite_difference_coeffs(
     return coeffs
 
 
+# Unit-step coefficients shared by all finite-difference evaluations.
+_UNIT_COEFFS = {
+    (n, m): _finite_difference_coeffs(_central_offsets(n), m, 1.0)
+    for n in STENCILS
+    for m in supported_orders(n)
+}
+
+
 def _build_truncation_orders(
 ) -> dict[tuple[int, int], int]:
     """Dynamically computes the truncation orders for the supported stencil combinations.
@@ -138,11 +146,10 @@ def _build_truncation_orders(
         A dictionary of truncation order for the supported stencil sizes and derivative orders.
     """
     out: dict[tuple[int, int], int] = {}
-    h = 1.0
     for n in STENCILS:
         k = _central_offsets(n)
         for m in supported_orders(n):
-            c = _finite_difference_coeffs(k, m, h)
+            c = _UNIT_COEFFS[(n, m)]
             out[(n, m)] = truncation_order_from_coeffs(k, c, m)
     return out
 
@@ -164,12 +171,10 @@ def get_finite_difference_tables(
         for a range of supported stencil sizes and derivative orders.
     """
     offsets = {n: _central_offsets(n).astype(int).tolist() for n in STENCILS}
-    coeffs_table: dict[tuple[int, int], FloatArray] = {}
-
-    for n in STENCILS:
-        k = _central_offsets(n)
-        for m in supported_orders(n):
-            coeffs_table[(n, m)] = _finite_difference_coeffs(k, m, stepsize)
+    coeffs_table = {
+        (n, m): coeffs / stepsize**m
+        for (n, m), coeffs in _UNIT_COEFFS.items()
+    }
 
     return offsets, coeffs_table
 
