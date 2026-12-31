@@ -26,6 +26,8 @@
 * Improved local polynomial regression stability through basis normalization and QR-based coefficient uncertainty estimation.
 * Changed the default minimum sample count from 9 to 8 to match the default sampling grid.
 
+* Reused singular values for covariance condition number and rank calculations.
+
 ### Fixed
 
 * Corrected local polynomial trimming when the maximum number of removed samples is reached.
@@ -36,6 +38,8 @@
 * Fixed covariance-only Gaussian Fisher forecasts when no mean function is provided.
 * Fixed Gaussian Fisher derivative returns for fixed covariance, with absent derivative contributions represented by `None`.
 * Improved Gaussian Fisher input validation and corrected API documentation.
+* Corrected linear solves and pseudoinverses for asymmetric and approximately symmetric matrices.
+* Corrected the reported regularization cutoff in covariance pseudoinverse warnings.
 
 
 ## v1.5.1
