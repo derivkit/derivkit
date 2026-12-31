@@ -454,7 +454,7 @@ def test_solve_or_pinv_nonsymmetric_singular_matrix():
 
 
 def test_invert_covariance_nonsymmetric_singular_matrix():
-    """Tests that pseudoinversion accounts for both triangular parts of the matrix."""
+    """Tests that nonsymmetric singular matrices yield the correct pseudoinverse."""
     cov = 1e-15 * np.array([
         [1.0, 2.0],
         [0.0, 0.0],
