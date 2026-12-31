@@ -1,7 +1,7 @@
 """Configuration for the local polynomial regression baseline.
 
 This config controls how
-:class:`derivkit.local_polynomial_derivative.local_polynomial_derivative.LocalPolynomialDerivative`
+:class:`derivkit.derivatives.local_polynomial_derivative.local_polynomial_derivative.LocalPolynomialDerivative`
 chooses sample locations, fits the local polynomial, and decides whether the
 fit is trustworthy enough to mark ``ok=True`` in diagnostics.
 """
@@ -13,7 +13,7 @@ class LocalPolyConfig:
     """Configuration for the local polynomial regression baseline.
 
     This config controls how
-    :class:`derivkit.local_polynomial_derivative.local_polynomial_derivative.LocalPolynomialDerivative`
+    :class:`derivkit.derivatives.local_polynomial_derivative.local_polynomial_derivative.LocalPolynomialDerivative`
     chooses sample locations, fits the local polynomial, and decides whether the
     fit is trustworthy enough to mark ``ok=True`` in diagnostics.
     """
@@ -71,7 +71,7 @@ class LocalPolyConfig:
 
             max_degree:
                 Maximum polynomial degree allowed for the local fit.
-                The actual degree used in :meth:`differentiate` is
+                The actual degree used in ``LocalPolynomialDerivative.differentiate()`` is
                 ``min(max_degree, chosen_degree)`` where
                 ``chosen_degree`` is usually ``max(order + 2, 3)`` or an
                 explicit ``degree=`` passed by the caller.

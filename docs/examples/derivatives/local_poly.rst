@@ -8,7 +8,7 @@
 This section shows how to compute derivatives using the local polynomial
 backend in DerivKit.
 
-With ``method="local_polynomial"`` (aliases: ``"local-polynomial"``, ``"lp"``),
+With ``method="local_polynomial"`` (aliases: ``"local-polynomial"``, ``"polyfit"``, ``"lp"``),
 derivatives are estimated by sampling the function near the expansion point
 ``x0`` and fitting a low-order polynomial locally. The desired derivative is
 then read off from the fitted polynomial coefficients.
@@ -67,6 +67,76 @@ You can explicitly choose the polynomial degree (must satisfy
    0.76484219
    >>> print(abs(deriv - np.cos(0.7)) < 1e-8)
    True
+
+
+Custom sampling configuration
+-----------------------------
+
+The default sampling grid can be customized using
+:class:`~derivkit.derivatives.local_polynomial_derivative.local_poly_config.LocalPolyConfig`.
+This is particularly useful when the model is only valid within a narrow
+parameter range or when the default sampling offsets are too large.
+
+The same configuration can be passed to ``DerivativeKit``, ``CalculusKit``
+and ``ForecastKit`` through the ``config`` keyword argument.
+
+.. doctest:: lp_config
+
+   >>> import numpy as np
+   >>> from derivkit import CalculusKit, DerivativeKit, ForecastKit, LocalPolyConfig
+   >>> config = LocalPolyConfig(
+   ...     rel_steps=tuple(np.linspace(0.001, 0.008, 10)),
+   ... )
+   >>> def model(theta):
+   ...     theta = np.asarray(theta)
+   ...     if np.any(np.abs(theta - 1.0) > 0.01):
+   ...         raise ValueError("Outside model validity domain.")
+   ...     return theta**3
+
+Compute a derivative using the custom sampling grid:
+
+.. doctest:: lp_config
+
+   >>> dk = DerivativeKit(function=model, x0=1.0)
+   >>> derivative = dk.differentiate(method="lp", config=config)
+   >>> bool(np.allclose(derivative, 3.0))
+   True
+
+Reuse the configuration for multivariate differentiation:
+
+.. doctest:: lp_config
+
+   >>> ck = CalculusKit(model, [1.0])
+   >>> jacobian = ck.jacobian(method="lp", config=config)
+   >>> np.allclose(jacobian, [[3.0]])
+   True
+
+Compute a Fisher matrix with the same configuration:
+
+.. doctest:: lp_config
+
+   >>> fk = ForecastKit(
+   ...     function=model,
+   ...     theta0=np.array([1.0]),
+   ...     cov=np.eye(1),
+   ... )
+   >>> fisher = fk.fisher(method="lp", config=config)
+   >>> np.allclose(fisher, [[9.0]])
+   True
+
+The configuration can also be passed to ``ForecastKit.dali()`` and
+higher-order calculus methods.
+
+For nonzero expansion points, ``rel_steps`` specifies relative offsets.
+At zero, these values are interpreted as absolute offsets.
+
+.. note::
+
+   Sampling offsets are not hard parameter bounds. Nested mixed
+   differentiation can accumulate offsets beyond the sampling range of
+   an individual derivative. Smaller steps may also amplify numerical
+   noise, particularly for higher-order derivatives. Check convergence
+   when choosing a custom sampling grid.
 
 
 Return an internal error estimate

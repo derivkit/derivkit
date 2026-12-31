@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+* Exposed `LocalPolyConfig` through the top-level package.
+* Added support for custom local polynomial configurations through `DerivativeKit`, `CalculusKit`, and `ForecastKit`.
+
 ### Changed
 
 * Optimized tensor contractions in Fisher and DALI forecasts, DALI bias calculations, and Fisher sampling.

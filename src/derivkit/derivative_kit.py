@@ -290,13 +290,15 @@ class DerivativeKit:
     ) -> Any:
         """Compute derivatives using the chosen method.
 
-        Forwards all keyword arguments to the engine’s ``.differentiate()``.
+        Forwards keyword arguments to the selected derivative engine.
 
         Args:
             method: Numerical differentiation method or alias (e.g.,
                 ``"adaptive"``, ``"finite"``). If ``None``, uses
                 ``self.default_method``.
             **kwargs: Passed through to the chosen engine.
+                For local polynomial differentiation, ``config`` is
+                passed to the engine constructor.
 
         Returns:
             The derivative result from the underlying engine.
@@ -325,16 +327,20 @@ class DerivativeKit:
 
         func = self._function_raw if is_autodiff else self._function_cached
 
+        engine_kwargs = {}
+        if Engine is LocalPolynomialDerivative and "config" in kwargs:
+            engine_kwargs["config"] = kwargs.pop("config")
+
         x0_arr = np.asarray(self.x0)
 
         # scalar
         if x0_arr.ndim == 0:
-            return Engine(func, float(x0_arr)).differentiate(**kwargs)
+            return Engine(func, float(x0_arr), **engine_kwargs).differentiate(**kwargs)
 
-        # aarray of values
+        # Array of values
         results = []
         for xi in x0_arr.ravel():
-            res = Engine(func, float(xi)).differentiate(**kwargs)
+            res = Engine(func, float(xi), **engine_kwargs).differentiate(**kwargs)
             results.append(res)
 
         return np.stack(results, axis=0).reshape(
