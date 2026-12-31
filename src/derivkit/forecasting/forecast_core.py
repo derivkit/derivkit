@@ -23,7 +23,9 @@ from derivkit.utils.linalg import invert_covariance
 from derivkit.utils.tensors import symmetrize_tensor
 from derivkit.utils.types import ArrayLike1D, ArrayLike2D
 from derivkit.utils.validate import (
-    SUPPORTED_FORECAST_ORDERS,
+    SUPPORTED_FORECAST_ORDERS as _SUPPORTED_FORECAST_ORDERS,
+)
+from derivkit.utils.validate import (
     validate_covariance_matrix_shape,
 )
 
@@ -36,6 +38,11 @@ __all__ = [
 
 #: Supported derivative orders used in forecasting tensors.
 SUPPORTED_DERIVATIVE_ORDERS = (1, 2, 3, 4)
+
+
+#: Supported forecast orders: 1 (Fisher), 2 (DALI doublet),
+#: 3 (DALI triplet), and 4 (DALI quadruplet).
+SUPPORTED_FORECAST_ORDERS = _SUPPORTED_FORECAST_ORDERS
 
 
 def get_forecast_tensors(
