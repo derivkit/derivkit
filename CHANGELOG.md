@@ -25,7 +25,6 @@
 * Centralized validation of DALI forecast orders and systematic mismatch tensors.
 * Improved local polynomial regression stability through basis normalization and QR-based coefficient uncertainty estimation.
 * Changed the default minimum sample count from 9 to 8 to match the default sampling grid.
-
 * Reused singular values for covariance condition number and rank calculations.
 
 ### Fixed
