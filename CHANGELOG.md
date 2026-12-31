@@ -4,6 +4,7 @@
 
 ### Added
 
+* Support for first-order (Fisher) evaluation of DALI expansions.
 * Exposed `LocalPolyConfig` through the top-level package.
 * Added support for custom local polynomial configurations through `DerivativeKit`, `CalculusKit`, and `ForecastKit`.
 
@@ -18,6 +19,9 @@
 * Reused unit-step finite-difference stencil coefficients.
 * Reused covariance matrices and Cholesky factorizations in Fisher sampling and walker initialization.
 * Avoided unnecessary quadratic likelihood calculations when loglikes are not requested.
+* Optimized DALI posterior evaluation by reusing parameter displacement products and using matrix-vector contractions.
+* Avoided repeated forecast tensor and systematic mismatch validation during DALI sampling.
+* Centralized validation of DALI forecast orders and systematic mismatch tensors.
 
 ### Fixed
 
